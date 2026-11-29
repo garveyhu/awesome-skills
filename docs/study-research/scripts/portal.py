@@ -136,6 +136,7 @@ def nginx(root: Path, server_name: str, web_root: str | None) -> str:
         f"    root {base};",
         "    index index.html;",
         "    charset utf-8;",
+        "    absolute_redirect off;          # 跳转用相对地址，挂在反向代理或非 80 端口后也不丢端口",
         "    location = /portal/registry.json { add_header Cache-Control \"no-store\"; }",
         "    location / { try_files $uri $uri/ =404; }",
         "    # 团队内部用：加一层登录（basic auth 或公司 SSO 网关）",

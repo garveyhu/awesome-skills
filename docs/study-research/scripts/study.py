@@ -84,7 +84,7 @@ def build(lib: Path):
     site = portal.site_of(lib)
     docs = sorted(docs, key=lambda d: d.get("date", ""), reverse=True)
     entries = [{"id": d["id"], "title": d.get("title", d["id"]), "kind": d.get("kind", "其他"), "verdict": d.get("verdict", ""),
-                "one": d.get("summary", ""), "date": d.get("date", ""), "href": d["href"], **({"src": d["src"]} if d.get("src") else {})} for d in docs]
+                "one": d.get("summary", ""), "date": d.get("date", ""), "href": d["href"], **({"src": d["src"]} if d.get("src") else {}), **({"route": d["route"]} if d.get("route") else {})} for d in docs]
     kinds = kinds_of(lib)
     extra = [k for k in dict.fromkeys(e["kind"] for e in entries) if k not in [x["name"] for x in kinds]]
     meta = {"title": site.get("title", "学习库"), "kinds": kinds + [{"name": k, "icon": "book"} for k in extra], "library": entries}

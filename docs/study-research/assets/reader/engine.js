@@ -28,6 +28,8 @@
   ["box", "atom", "map", "book"].forEach((ic, i) => { if (KINDS[i] && !KIND_ICON[KINDS[i]]) KIND_ICON[KINDS[i]] = ic; });
   const LIB = R.library || [];
   const entryOf = id => LIB.find(e => e.id === id);
+  // 部署到服务器且登记了短路由（doc.json 的 route）就走短路由，本地打开走相对路径——和网关首页同一规则
+  const urlOf = e => location.protocol.startsWith("http") && e.route ? e.route.replace(/\/$/, "") + "/" : ROOT + e.href;
   const D = R.docs[docId];
   const docEl = $("#doc");
   docEl.innerHTML = D.html.replaceAll("{{A}}", D.assetBase || "");
@@ -71,8 +73,9 @@
 
   /* ---------- 3b 上一篇 / 下一篇：学习库模式下按库里的顺序自动补 ---------- */
   if (LIB.length && docId !== "home" && !$(".pager", docEl)) {
-    const i = LIB.findIndex(e => e.id === docId), prev = LIB[i - 1], next = LIB[i + 1];
-    const a = (e, t, right) => e ? `<a href="${ROOT + e.href}"${right ? ' style="text-align:right"' : ""}><span>${t}</span>${esc(e.title)}</a>` : "<span></span>";
+    const seq = LIB.filter(e => !e.id.startsWith("_") || e.id === docId);   // 下划线开头的样张 / 示例不进翻页
+    const i = seq.findIndex(e => e.id === docId), prev = seq[i - 1], next = seq[i + 1];
+    const a = (e, t, right) => e ? `<a href="${urlOf(e)}"${right ? ' style="text-align:right"' : ""}><span>${t}</span>${esc(e.title)}</a>` : "<span></span>";
     if (i >= 0 && (prev || next)) docEl.insertAdjacentHTML("beforeend", `<nav class="pager">${a(prev, "上一篇")}${a(next, "下一篇", true)}</nav>`);
   }
 
@@ -93,10 +96,10 @@
   const tree = $("#tree");
   if (!R.tree && LIB.length) R.tree = [
     { group: "总览", icon: "radar", items: [{ title: R.title || "学习库", id: "home", href: "index.html" }] },
-    ...KINDS.map(k => ({ group: k, icon: KIND_ICON[k], items: LIB.filter(e => e.kind === k).map(e => ({ title: e.title, id: e.id, href: e.href, badge: e.verdict })) })).filter(g => g.items.length),
+    ...KINDS.map(k => ({ group: k, icon: KIND_ICON[k], items: LIB.filter(e => e.kind === k).map(e => ({ title: e.title, id: e.id, href: e.href, route: e.route, badge: e.verdict })) })).filter(g => g.items.length),
   ];
   R.tree = R.tree || [];
-  const hrefOf = i => i.doc ? `?doc=${i.doc}` : i.id ? ROOT + i.href : i.href;
+  const hrefOf = i => i.doc ? `?doc=${i.doc}` : i.id ? (i.id === "home" ? ROOT + i.href : urlOf(i)) : i.href;
   // 顶栏分区（#seg）：雷达 + 各类型，当前类型标出
   const seg = $("#seg");
   if (seg && LIB.length) seg.innerHTML = [["总览", ROOT + "index.html", docId === "home"], ...KINDS.filter(k => LIB.some(e => e.kind === k)).map(k => [k, ROOT + "index.html#k-" + encodeURIComponent(k), D.kind === k])]
@@ -429,7 +432,7 @@
   /* ---------- 16 搜索：标题 / 全文 / 文章 ---------- */
   const strip = html => { const t = document.createElement("template"); t.innerHTML = html.replaceAll("{{A}}", ""); return t.content; };
   const loadAbs = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
-  const docHref = id => id === docId ? "" : entryOf(id) ? ROOT + entryOf(id).href : `?doc=${id}`;
+  const docHref = id => id === docId ? "" : entryOf(id) ? urlOf(entryOf(id)) : `?doc=${id}`;
   let index = [], indexed = null;
   const buildIndex = () => indexed || (indexed = (async () => {
     // 学习库模式：把其他文章的 content.js 按需载进来，做跨文章全文搜索
@@ -445,7 +448,7 @@
         index.push({ kind: "sec", t: title, sub: d.title, href, text: sec.textContent.replace(/\s+/g, " ").replace(title, "").trim(), here: id === docId });
       });
     });
-    LIB.forEach(e => { if (!R.docs[e.id]) index.push({ kind: "doc", t: e.title, sub: e.kind, href: ROOT + e.href, text: "" }); });
+    LIB.forEach(e => { if (!R.docs[e.id]) index.push({ kind: "doc", t: e.title, sub: e.kind, href: urlOf(e), text: "" }); });
     R.tree.forEach(g => g.items.forEach(i => { if (!i.doc && !i.id) index.push({ kind: "link", t: i.title, sub: g.group, href: i.href, text: "" }); }));
     if (docId !== "home") index.push({ kind: "link", t: R.title || "学习库", sub: "总览", href: ROOT + "index.html", text: "" });
   })());
