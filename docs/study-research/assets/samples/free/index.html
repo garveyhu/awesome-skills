@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自由格式示例</title>
+<!-- 这一页故意不用学习库的阅读器：自己的字体、自己的配色、自己的版式。网关只认同目录下的 doc.json。 -->
+<style>
+  body { margin: 0; background: #f3efe6; color: #2b2a27; font: 18px/1.9 "Songti SC", "STSong", serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 72px 28px 120px; }
+  h1 { font-size: 40px; line-height: 1.2; margin: 0 0 8px; letter-spacing: .02em; }
+  .sub { color: #8a8273; font-style: italic; margin: 0 0 48px; }
+  h2 { font-size: 22px; margin: 48px 0 8px; border-bottom: 1px solid #d8d0bf; padding-bottom: 6px; }
+  code { font: 15px "SF Mono", Menlo, monospace; background: #e9e3d6; padding: 2px 6px; border-radius: 4px; }
+  pre { background: #2b2a27; color: #f3efe6; padding: 18px 20px; border-radius: 8px; font: 14px/1.7 "SF Mono", Menlo, monospace; overflow: auto; }
+  a { color: #9a3b1d; }
+</style>
+</head>
+<body>
+<main>
+  <h1>自由格式示例</h1>
+  <p class="sub">一页手写的笔记，用的是它自己的样式。</p>
+  <p>网关首页能看到这篇，是因为这个目录里有一个 <code>doc.json</code>。网关只读它来做索引：标题、摘要、类型、作者、日期、封面、路由。至于这一页长什么样，网关完全不管。</p>
+  <h2>怎么登记一篇文档</h2>
+  <p>在文档目录里放一个 <code>doc.json</code>，最少只要一个标题：</p>
+<pre>{
+  "title": "我的文档",
+  "summary": "一句话说它是什么",
+  "author": "名字",
+  "date": "2026-11-29",
+  "route": "/my-doc"
+}</pre>
+  <p>然后在网关根目录跑一次 <code>portal.py build</code>，首页就会出现它。部署到服务器时，<code>portal.py nginx</code> 会按 <code>route</code> 给它生成短路由。</p>
+  <h2>可以用什么写</h2>
+  <p>手写 HTML、React / Vue 打包出来的静态站、Docusaurus / VitePress 导出的站点、一个单文件 HTML——只要入口是一个能打开的页面就行。</p>
+  <p><a href="../../index.html">← 回到网关首页</a></p>
+</main>
+</body>
+</html>

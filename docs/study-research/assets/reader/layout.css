@@ -1,0 +1,82 @@
+/* study-research 阅读器 · 版式（经典三栏）：顶栏分区 + 左目录树 + 右本页导航
+   每篇文章页和首页都用这一份；改版式只改这里，跑 study.py upgrade 同步进学习库。 */
+:root { --top: 60px; }
+.topbar { position: sticky; top: 0; z-index: 60; height: var(--top); display: flex; align-items: center; gap: 20px; padding: 0 16px 0 20px;
+  background: var(--bg); border-bottom: 1px solid var(--line); transition: background-color .35s var(--ease); }
+.topbar .seg { margin-left: 18px; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.top-right .search { width: 288px; margin-right: 6px; }
+.top-right .sep { width: 1px; height: 20px; background: var(--line-2); margin: 0 4px; }
+.menu-btn { display: none; margin-left: -6px; }
+
+/* 栏宽用注册过的变量，收起 / 展开时平滑过渡 */
+@property --tw { syntax: "<length>"; inherits: true; initial-value: 284px; }
+@property --rw { syntax: "<length>"; inherits: true; initial-value: 252px; }
+.shell { --tw: 284px; --rw: 252px; position: relative; z-index: 2; display: grid; grid-template-columns: var(--tw) minmax(0, 1fr) var(--rw); }
+.side-anim .shell { transition: --tw .45s var(--ease), --rw .45s var(--ease); }
+.tree { position: sticky; top: var(--top); height: calc(100vh - var(--top)); overflow-y: auto; overflow-x: hidden; padding: 18px 14px 40px 12px; border-right: 1px solid var(--line); transition: opacity .25s var(--ease), border-color .3s; }
+.tree > *:not(.side-tog) { min-width: 256px; }
+.tree-head em { display: none; }
+main { grid-column: 2; min-width: 0; padding: 36px 44px 160px; }
+.toc-col { grid-column: 3; position: sticky; top: var(--top); height: calc(100vh - var(--top)); min-width: 0; }
+.toc { height: 100%; overflow-y: auto; padding: 34px 24px 40px 0; }
+.toc .toc-list { padding-right: 28px; }
+
+/* 侧栏开关：平时完全隐藏，鼠标进入那一栏才浮现；和该栏第一行对齐 */
+.side-tog { position: absolute; z-index: 3; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--dim);
+  opacity: 0; transition: opacity .25s var(--ease), background .2s, color .2s; }
+.side-tog svg { width: 15px; height: 15px; }
+.tree:hover .tree-tog, .toc-col:hover .toc-tog { opacity: .55; }
+.side-tog:hover, .side-tog:focus-visible { opacity: 1 !important; color: var(--hi); background: var(--bg-2); }
+.tree-tog { top: 20px; right: 16px; }          /* 与目录第一行（总览）同高 */
+.toc-tog { top: 41px; right: 18px; }           /* 与本页导航第一项同高 */
+/* 左侧收起后：屏幕左上边缘有一块感应区，鼠标靠近才出现展开钮 */
+.edge { position: fixed; z-index: 50; left: 0; top: var(--top); width: 64px; height: 72px; display: none; }
+.tree-collapsed .edge { display: block; }
+.edge .edge-tog { position: absolute; left: 16px; top: 20px; }
+.edge:hover .edge-tog { opacity: .6; }
+
+/* 左侧收起：目录淡出，栏宽收到 0 */
+.tree-collapsed .shell { --tw: 0px; }
+.tree-collapsed .tree { opacity: 0; pointer-events: none; border-right-color: transparent; }
+
+/* 右侧收起：一列淡刻度；悬停时从刻度处展开成一张悬浮卡片（高度随内容） */
+.toc-collapsed .shell { --rw: 52px; }
+.toc-collapsed .toc-tog { top: 30px; right: 12px; }
+.toc-collapsed .toc { position: absolute; top: 66px; right: 10px; width: 32px; height: auto; max-height: calc(100vh - var(--top) - 96px); overflow: hidden;
+  padding: 8px 4px; border-radius: 14px; background: transparent; box-shadow: none;
+  transition: width .38s var(--ease), padding .38s var(--ease), background-color .2s, box-shadow .25s; }
+.toc-collapsed .toc:hover, .toc-collapsed .toc:focus-within { width: var(--card-w, 280px); padding: 12px 10px 14px 14px; overflow-y: auto; background: var(--bg); box-shadow: var(--sh-2); }
+[data-theme="dark"] .toc-collapsed .toc:hover, [data-theme="dark"] .toc-collapsed .toc:focus-within { background: var(--bg-2); }
+.toc-collapsed .toc .toc-list { border-left: 0; padding-right: 0; }
+.toc-collapsed .toc .toc-ind { display: none; }
+.toc-collapsed .toc .toc-list li a { position: relative; height: 26px; padding: 0 30px 0 2px; line-height: 26px; color: transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 7px; transition: color .2s, background .2s; }
+.toc-collapsed .toc .toc-list li.sub a { padding-left: 16px; }
+.toc-collapsed .toc .toc-list a::after { content: ""; position: absolute; right: 6px; top: 12px; width: 12px; height: 2px; border-radius: 2px; background: var(--line-3); transition: width .3s var(--ease), background .3s; }
+.toc-collapsed .toc .toc-list li.sub a::after { width: 7px; }
+.toc-collapsed .toc .toc-list a.on::after { width: 18px; background: var(--acc); }
+.toc-collapsed .toc:hover .toc-list li a, .toc-collapsed .toc:focus-within .toc-list li a { color: var(--mute); }
+.toc-collapsed .toc:hover .toc-list li a:hover { color: var(--hi); background: var(--bg-1); }
+.toc-collapsed .toc:hover .toc-list li a.on { color: var(--hi); font-weight: 550; }
+.toc-collapsed .toc .toc-meta, .toc-collapsed .toc .toc-bar { display: none; }
+
+@media (max-width: 1400px) { .shell { --tw: 256px; --rw: 224px; } main { padding: 34px 32px 140px; } .top-right .search { width: 240px; } }
+@media (max-width: 1200px) {
+  .shell, .tree-collapsed .shell { --tw: 0px; }
+  .tree { position: fixed; z-index: 70; left: 0; top: var(--top); width: 300px; background: var(--bg); transform: translateX(-102%); transition: transform .4s var(--ease); box-shadow: var(--sh-2); border-right: 0; }
+  .tree-collapsed .tree { opacity: 1; pointer-events: auto; }
+  body.tree-open .tree { transform: none; }
+  .tree-tog, .edge { display: none !important; }
+  .menu-btn { display: inline-grid; } .topbar .seg { display: none; }
+}
+@media (max-width: 920px) {
+  .shell, .toc-collapsed .shell { --rw: 0px; } .toc-col { display: none; }
+  main { padding: 28px 22px 120px; } .top-right .search { width: 34px; padding: 0; justify-content: center; } .top-right .search span, .top-right .search kbd { display: none; }
+}
+/* 首页（雷达） */
+.radar-legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 18px 0 8px; }
+.radar-legend div { padding: 10px 14px; border-radius: var(--r-m); box-shadow: var(--ring); font-size: 13px; color: var(--mute); line-height: 1.6; }
+.radar-legend .verdict { margin-bottom: 4px; }
+@media (max-width: 760px) { .radar-legend { grid-template-columns: 1fr 1fr; } }
+/* 右侧收起时：正文尽量居中，但右边至少留出悬浮卡片的位置（窄窗口会稍微往左让） */
+.toc-collapsed main .doc { margin-left: clamp(0px, calc((100% - var(--measure)) / 2), calc(100% - var(--measure) - 200px)); margin-right: 0; transition: margin-left .45s var(--ease); }

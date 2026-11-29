@@ -1,0 +1,3 @@
+/* Geist / Geist Mono（SIL OFL 1.1，见 geist/LICENSE）。中文走系统苹方。 */
+@font-face { font-family: "Geist"; src: url("geist/geist-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("geist/geist-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }

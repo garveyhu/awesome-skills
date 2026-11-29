@@ -23,6 +23,7 @@ These aren't generic "do-anything assistants." Each skill takes a stance: my tec
 |---|---|
 | **wiki-creator** | Deep-scan a project into DeepWiki-style multi-file docs (Mermaid, Docsify-ready) |
 | **docs-site-creator** | Create documentation sites with a two-provider router: Docsify (zero-build, offline single-file) for simple docs, Docusaurus 3 (module tabs / local search / dark mode / brandable theme) for professional portals |
+| **study-research** | Learn anything — a repo, product, principle, paper or a field's options — with parallel sub-agent research, source-checked claims and generated figures, then publish a beautifully readable HTML explainer into your personal study library: light/dark themes, collapsible tree and on-page nav, full-text search, mind maps, Mermaid, code walkthroughs, step-by-step figures, KaTeX |
 | **req-to-ai-spec** | Turn scattered requirements (text / screenshots / legacy code) into structured, AI-friendly specs a coding agent can run with |
 | **notion-chat-archiver** | Summarize an AI conversation and archive it into a personal Notion database (topic / takeaways / tags) |
 | **solution-vault** | A personal solution library to replicate proven implementations (OAuth, uploads, payments…) across projects |

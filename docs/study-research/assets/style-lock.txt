@@ -1,0 +1,11 @@
+STYLE LOCK (apply to the whole image):
+Clean editorial technical illustration for a reading-friendly learning article about software and AI.
+Flat vector look with a very subtle paper grain, thin dark slate outlines (#1f2937), soft flat fills, gentle rounded corners.
+Strict palette: deep teal #0b6e5f for the main subject, slate blue-grey #4a5a73 for supporting parts,
+warm amber #c27a12 for exactly ONE highlight (the key idea of the picture), light greys #e5e7eb and #f4f5f7 for containers,
+pure white background #ffffff.
+Front-facing schematic or light isometric view, generous whitespace, strong visual hierarchy, elements aligned on a grid,
+reads clearly when shrunk to 800px wide.
+Text labels: few, short, crisp sans-serif in dark slate, spelled exactly as given below, no other text anywhere.
+Do NOT use: neon, glow, gradients, dark backgrounds, photorealism, 3D renders, lens effects, circuit-board patterns,
+decorative code snippets, random numbers, logos, watermarks, people's faces.

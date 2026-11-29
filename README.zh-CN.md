@@ -23,6 +23,7 @@
 |---|---|
 | **wiki-creator** | 深扫项目生成 DeepWiki 式多文件文档（中文 + Mermaid，配 Docsify 直接可读） |
 | **docs-site-creator** | 文档站统一入口（双 provider 路由）：简单文档走 Docsify（零构建、可编译离线单文件），专业站走 Docusaurus 3（多模块导航 / 中文搜索 / 暗色 / 品牌级定制） |
+| **study-research** | 学一样东西（开源项目 / 产品 / 原理 / 论文 / 一个方向的选型），并行调查 + 核对出处 + 生成图配图，产出一篇顶级阅读体验的 HTML 讲解页收进「学习库」：亮暗双主题、可收起的目录与本页导航、全文搜索、思维导图、Mermaid、代码导读、分步图解、公式 |
 | **req-to-ai-spec** | 把零散需求（文字 / 截图 / 旧代码）转成结构化、AI 友好的需求规格，交给编码 agent 直接开干 |
 | **notion-chat-archiver** | 把一次 AI 对话总结归档进 Notion 对话录库（带主题 / 要点 / 标签等元数据） |
 | **solution-vault** | 个人方案库：把验证过的技术方案（OAuth、文件上传、支付…）跨项目复刻 |
