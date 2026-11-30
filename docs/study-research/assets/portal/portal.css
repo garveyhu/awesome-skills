@@ -82,6 +82,18 @@ code { font: 500 .88em var(--mono); color: var(--hi); background: var(--bg-2); p
 .p-tags button:hover { color: var(--hi); box-shadow: inset 0 0 0 1px var(--line-3); }
 .p-tags button[aria-pressed="true"] { color: var(--acc-text); background: var(--acc-soft); box-shadow: inset 0 0 0 1px var(--acc-line); }
 
+/* 按库筛选（门户里多于一个库才出现） */
+.p-libs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 12px 0 0; }
+.p-libs[hidden] { display: none; }
+.p-libs-l { font-size: 12px; color: var(--dim); margin-right: 8px; }
+.p-libs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 5px 11px; border-radius: 8px; font-size: 13px; color: var(--mute); transition: color .2s, background .2s; }
+.p-libs button:hover { color: var(--hi); background: var(--bg-2); }
+.p-libs button[aria-pressed="true"] { color: var(--hi); background: var(--bg-2); font-weight: 550; }
+.p-libs button i { font: 500 11.5px var(--mono); font-style: normal; color: var(--dim); }
+.p-kicker .p-lib { margin-left: auto; color: var(--dim); }
+.p-warn { margin: 14px 0 0; padding: 10px 14px; border-radius: 10px; font-size: 13px; color: var(--coral); background: var(--bg-2); }
+.p-warn[hidden] { display: none; }
+
 /* 按月分组 */
 .p-month { display: flex; align-items: baseline; gap: 10px; margin: 40px 0 16px; font-size: 13px; font-weight: 600; color: var(--mute); letter-spacing: .02em; }
 .p-month span { font: 500 12px var(--mono); color: var(--dim); }

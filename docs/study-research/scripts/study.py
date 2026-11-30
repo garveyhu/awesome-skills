@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """study-research 学习库工具（只用标准库；check / export 预渲染需要 playwright，可选）。
 
-学习库 = 一个目录（建议 ~/Bench/_study 这类下划线开头的特殊目录），同时也是一个「文档网关」：
-  index.html · portal/          网关首页（portal.py 扫描各目录的 doc.json 生成，别手改）
-  site.json                     网关标题 / 简介
+学习库 = 一个目录（建议 ~/Bench/_study 这类下划线开头的特殊目录）：
+  portal/registry.js · json     本库登记表（portal.py 扫描各目录的 doc.json 生成，别手改）
+  index.html · portal/          单库首页（只在没登记到门户时生成）
+  site.json                     库名 / 简介 / id / owner（登记到门户时用）
   library.json                  学习库设置：文章分类（kinds）
   library.js                    阅读器用的全库目录数据（build 生成，别手改）
   reader/                       study-research 阅读器（由 init / upgrade 从 skill 复制）
@@ -12,13 +13,17 @@
       content.js · index.html   ← 正文 / 外壳（外壳由 build 生成）
       img/ · figures/jobs/ · raw/ · lab/
 网关不限定文档格式：别人用任何框架写的文档，只要目录里有 doc.json，就会出现在首页。
+门户（hub）：一个汇总多个学习库的目录，库清单是它的 libraries.json。study.py hub <门户目录> 登记后，
+  每次 build 本库都会更新自己在 libraries.json 里的条目，门户不扫描任何目录。门户位置：环境变量 STUDY_RESEARCH_HUB > 本机配置。
 
-学习库位置的查找顺序：--lib 参数 > 环境变量 STUDY_RESEARCH_LIBRARY > ~/.config/study-research/config.json
+学习库位置的查找顺序：--lib 参数 > 环境变量 STUDY_RESEARCH_LIBRARY > $XDG_CONFIG_HOME（缺省 ~/.config）/study-research/config.json
 
 用法：
-  study.py init <目录> [--title 学习库] [--samples]
+  study.py init <目录> [--title 学习库] [--samples] [--hub 门户目录]
+  study.py hub [<门户目录>] [--id me --owner 名字] | --off     登记到门户 / 退回单库首页
   study.py where | list
   study.py new <主题> --kind 项目拆解 --title "标题" [--date YYMMDD] [--prefix study|research]
+  study.py publish <id> [--undo]   用户确认可以分享后发布到门户（新文章默认是隐藏的草稿）
   study.py set <id> verdict=观望 summary="一句话结论" [title=… kind=… tags=a,b author=… status=done]
   study.py build                 重新生成网关首页、目录数据和每篇的外壳
   study.py upgrade               用 skill 里最新的阅读器覆盖学习库的 reader/，再 build
@@ -36,7 +41,7 @@ import portal  # noqa: E402  网关：扫描 doc.json、生成首页
 
 SKILL = Path(__file__).resolve().parent.parent
 ASSETS = SKILL / "assets"
-CONFIG = Path.home() / ".config" / "study-research" / "config.json"
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "study-research" / "config.json"
 DEFAULT_KINDS = [
     {"name": "项目拆解", "icon": "box", "template": "project", "prefix": "study"},
     {"name": "原理精讲", "icon": "atom", "template": "principle", "prefix": "study"},
@@ -51,15 +56,29 @@ def die(msg):
 
 # ---------- 定位学习库 ----------
 def lib_path(arg=None) -> Path:
-    p = arg or os.environ.get("STUDY_RESEARCH_LIBRARY")
-    if not p and CONFIG.exists():
-        p = json.loads(CONFIG.read_text(encoding="utf-8")).get("library")
+    p = arg or os.environ.get("STUDY_RESEARCH_LIBRARY") or cfg().get("library")
     if not p:
         die("还没有学习库：先跑 study.py init <目录>，或设 STUDY_RESEARCH_LIBRARY")
     lib = Path(p).expanduser().resolve()
     if not (lib / "library.json").exists():
         die(f"{lib} 不是学习库（缺 library.json）")
     return lib
+
+
+def cfg() -> dict:
+    return json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {}
+
+
+def cfg_set(**kv):
+    c = cfg(); c.update(kv); c = {k: v for k, v in c.items() if v is not None}
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    write_json(CONFIG, c)
+
+
+def hub_path():
+    """门户目录：环境变量 STUDY_RESEARCH_HUB > 本机配置的 hub；没配就是单库模式（库根自带首页）"""
+    p = os.environ.get("STUDY_RESEARCH_HUB") or cfg().get("hub")
+    return Path(p).expanduser().resolve() if p else None
 
 
 def kinds_of(lib: Path) -> list[dict]:
@@ -80,14 +99,20 @@ def esc(s) -> str:
 
 # ---------- build：网关首页 + 阅读器目录数据 + 每篇外壳 ----------
 def build(lib: Path):
-    docs = portal.build(lib)                       # 扫描所有 doc.json → 网关首页 index.html
+    hub = hub_path()
+    docs = portal.build(lib, standalone=hub is None)   # 扫描所有 doc.json → portal/registry.js（没配门户时库根再写单库首页）
+    home = home_url = None
+    if hub:                                            # 配了门户：库自己去门户登记，阅读器的「总览」指向门户并筛出本库
+        entry = portal.hub_add(hub, lib, portal.site_of(lib).get("id"))
+        home = os.path.relpath(hub / "index.html", lib).replace(os.sep, "/") + "#lib=" + entry["id"]
+        home_url = "/#lib=" + entry["id"]
     site = portal.site_of(lib)
     docs = sorted(docs, key=lambda d: d.get("date", ""), reverse=True)
-    entries = [{"id": d["id"], "title": d.get("title", d["id"]), "kind": d.get("kind", "其他"), "verdict": d.get("verdict", ""),
-                "one": d.get("summary", ""), "date": d.get("date", ""), "href": d["href"], **({"src": d["src"]} if d.get("src") else {}), **({"route": d["route"]} if d.get("route") else {})} for d in docs]
+    entries = [{"id": d["id"], **({"hidden": True} if d.get("hidden") else {}), "title": d.get("title", d["id"]), "kind": d.get("kind", "其他"), "verdict": d.get("verdict", ""),
+                "one": d.get("summary", ""), "date": d.get("date", ""), "href": d["href"], **({"src": d["src"]} if d.get("src") else {}), **({"route": d["route"]} if d.get("route") and not hub else {})} for d in docs]
     kinds = kinds_of(lib)
     extra = [k for k in dict.fromkeys(e["kind"] for e in entries) if k not in [x["name"] for x in kinds]]
-    meta = {"title": site.get("title", "学习库"), "kinds": kinds + [{"name": k, "icon": "book"} for k in extra], "library": entries}
+    meta = {"title": site.get("title", "学习库"), **({"home": home, "homeUrl": home_url} if home else {}), "kinds": kinds + [{"name": k, "icon": "book"} for k in extra], "library": entries}
     (lib / "library.js").write_text(
         "/* 由 study.py build 生成，别手改 */\nwindow.READER = window.READER || { docs: {} };\nObject.assign(window.READER, "
         + json.dumps(meta, ensure_ascii=False, indent=1) + ");\n", encoding="utf-8")
@@ -98,6 +123,12 @@ def build(lib: Path):
         if (dd / "content.js").exists() and d["entry"] == "index.html":
             depth = len(Path(d["path"]).parts)
             (dd / "index.html").write_text(shell.replace("{{ROOT}}", "../" * depth).replace("{{CONTENT}}", "content.js"), encoding="utf-8"); n += 1
+            # 登记了门户：网址是 /<库 id>/<文章>/（不带 docs/），比文件路径少一层，另写一个 web.html 外壳给 nginx 用
+            web = dd / "web.html"
+            if hub and d["path"].startswith("docs/"):
+                web.write_text(shell.replace("{{ROOT}}", "../" * (depth - 1)).replace("{{CONTENT}}", "content.js"), encoding="utf-8")
+            elif web.exists():
+                web.unlink()
     print(f"✓ build：阅读器文章 {n} 篇，网关共 {len(docs)} 篇 → {lib}")
 
 
@@ -116,8 +147,7 @@ def cmd_init(a):
             dst = lib / "docs" / ("_" + name)
             if not dst.exists():
                 shutil.copytree(ASSETS / "samples" / name, dst)
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    write_json(CONFIG, {"library": str(lib)})
+    cfg_set(library=str(lib), **({"hub": str(Path(a.hub).expanduser().resolve())} if a.hub else {}))
     build(lib)
     print(f"✓ 学习库就绪：{lib}\n  本机已记住这个位置（{CONFIG}）")
 
@@ -138,6 +168,8 @@ def doc_dir(lib: Path, did: str) -> Path:
 
 def cmd_where(a):
     print(lib_path(a.lib))
+    hub = hub_path()
+    print(f"门户：{hub}" if hub else "门户：未登记（库根自带单库首页；study.py hub <门户目录> 登记）")
 
 
 def cmd_list(a):
@@ -165,9 +197,9 @@ def cmd_new(a):
         tpl = tpl.replace(k, v)
     (dd / "content.js").write_text(tpl, encoding="utf-8")
     write_json(dd / "doc.json", {"title": a.title, "summary": "", "kind": kind["name"], "tags": [], "date": iso,
-                                 "cover": "img/01-hero.png", "verdict": "", "status": "draft"})
+                                 "cover": "img/01-hero.png", "verdict": "", "status": "draft", "hidden": True})
     build(lib)
-    print(f"✓ 新文章：{dd}\n  正文写 content.js；登记信息在 doc.json；出图任务放 figures/jobs/；子智能体原始报告放 raw/")
+    print(f"✓ 新文章：{dd}（草稿：门户和目录树里看不到，直接打开文章网址预览；用户确认后 study.py publish {did}）\n  正文写 content.js；登记信息在 doc.json；出图任务放 figures/jobs/；子智能体原始报告放 raw/")
 
 
 def cmd_set(a):
@@ -180,6 +212,34 @@ def cmd_set(a):
         meta[k] = [t.strip() for t in v.split(",") if t.strip()] if k == "tags" else (v.lower() == "true" if k == "hidden" else v)
     meta["updated"] = date.today().isoformat()
     write_json(f, meta)
+    build(lib)
+
+
+def cmd_publish(a):
+    """用户确认可以分享后发布：doc.json 去掉 hidden、status=done，门户与目录树里出现。--undo 撤回成草稿。"""
+    lib = lib_path(a.lib)
+    f = doc_dir(lib, a.id) / "doc.json"
+    meta = read_json(f)
+    if a.undo:
+        meta.update(hidden=True, status="draft")
+    else:
+        meta.pop("hidden", None); meta["status"] = "done"
+    write_json(f, meta)
+    build(lib)
+    print(f"✓ {'已撤回为草稿' if a.undo else '已发布'}：{a.id}")
+
+
+def cmd_hub(a):
+    """把学习库登记到一个门户（或 --off 退回单库首页）。门户目录不存在会新建。"""
+    lib = lib_path(a.lib)
+    if a.off:
+        cfg_set(hub=None); print("✓ 已退出门户，库根恢复单库首页（门户 libraries.json 里的条目请用 portal.py hub rm 去掉）")
+    else:
+        hub = Path(a.dir).expanduser().resolve() if a.dir else hub_path() or die("给出门户目录：study.py hub <目录>")
+        site = portal.site_of(lib)
+        if a.id or a.owner:
+            sf = lib / "site.json"; site.update({k: v for k, v in (("id", a.id), ("owner", a.owner)) if v}); write_json(sf, site)
+        cfg_set(hub=str(hub))
     build(lib)
 
 
@@ -196,7 +256,9 @@ def cmd_upgrade(a):
 
 def find_gen_image() -> Path:
     cands = [os.environ.get("CODEX_IMAGE_GEN", ""),
-             str(Path.home() / ".claude/skills/codex-image-gen/scripts/gen-image.sh"),
+             str(SKILL.parent / "codex-image-gen/scripts/gen-image.sh"),
+             str(SKILL.parent.parent / "media/image/codex-image-gen/scripts/gen-image.sh"),
+             str(Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "skills/codex-image-gen/scripts/gen-image.sh"),
              str(Path.home() / ".agents/skills/codex-image-gen/scripts/gen-image.sh")]
     for c in cands:
         if c and Path(c).exists():
@@ -258,7 +320,7 @@ def cmd_check(a):
     except ImportError:
         die("check 需要 playwright：pip install playwright && playwright install chromium")
     lib = lib_path(a.lib)
-    page = lib / ("index.html" if a.id == "home" else f"docs/{a.id}/index.html")
+    page = ((hub_path() or lib) / "index.html") if a.id == "home" else lib / f"docs/{a.id}/index.html"
     out = (lib / "docs" / a.id / ".check") if a.id != "home" else (lib / ".check")
     out.mkdir(parents=True, exist_ok=True)
     bad = False
@@ -400,11 +462,13 @@ def main():
     ap = argparse.ArgumentParser(description="study-research 学习库工具")
     ap.add_argument("--lib", help="学习库目录（缺省看 STUDY_RESEARCH_LIBRARY 或本机配置）")
     sp = ap.add_subparsers(dest="cmd", required=True)
-    p = sp.add_parser("init"); p.add_argument("dir"); p.add_argument("--title", default="学习库"); p.add_argument("--samples", action="store_true"); p.set_defaults(f=cmd_init)
+    p = sp.add_parser("init"); p.add_argument("dir"); p.add_argument("--title", default="学习库"); p.add_argument("--samples", action="store_true"); p.add_argument("--hub", help="登记到这个门户目录"); p.set_defaults(f=cmd_init)
+    p = sp.add_parser("hub", help="登记到门户：门户目录的 libraries.json 记下本库，门户首页汇总各库"); p.add_argument("dir", nargs="?"); p.add_argument("--id"); p.add_argument("--owner"); p.add_argument("--off", action="store_true"); p.set_defaults(f=cmd_hub)
     sp.add_parser("where").set_defaults(f=cmd_where)
     sp.add_parser("list").set_defaults(f=cmd_list)
     p = sp.add_parser("new"); p.add_argument("slug"); p.add_argument("--kind", required=True); p.add_argument("--title", required=True); p.add_argument("--date"); p.add_argument("--prefix", choices=["study", "research"]); p.set_defaults(f=cmd_new)
     p = sp.add_parser("set"); p.add_argument("id"); p.add_argument("pairs", nargs="+"); p.set_defaults(f=cmd_set)
+    p = sp.add_parser("publish", help="用户确认后发布到门户（去掉 hidden）"); p.add_argument("id"); p.add_argument("--undo", action="store_true"); p.set_defaults(f=cmd_publish)
     sp.add_parser("build").set_defaults(f=cmd_build)
     sp.add_parser("upgrade").set_defaults(f=cmd_upgrade)
     p = sp.add_parser("figures"); p.add_argument("id"); p.add_argument("--only"); p.add_argument("--force", action="store_true"); p.add_argument("--concurrency", type=int, default=3); p.set_defaults(f=cmd_figures)

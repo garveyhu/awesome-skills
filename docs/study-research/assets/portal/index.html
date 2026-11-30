@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{TITLE}}</title>
-<!-- 文档网关首页：由 portal.py build 生成，别手改。文档自己怎么写都行，在目录里放一个 doc.json 就会被登记到这里。 -->
+<!-- 文档门户首页：由 portal.py 生成，别手改。库清单改 libraries.json；文档自己怎么写都行，在库里的目录放一个 doc.json 就会被登记到这里。 -->
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("reader-theme")||"light"}catch(e){document.documentElement.dataset.theme="light"}</script>
-<link rel="stylesheet" href="portal/portal.css">
+<link rel="stylesheet" href="{{A}}portal.css">
 </head>
 <body>
 <header class="p-top">
@@ -36,15 +36,17 @@
       </div>
     </div>
   </div>
+  <nav class="p-libs" id="p-libs" aria-label="按库筛选" hidden></nav>
   <div class="p-tags" id="p-tags"></div>
+  <p class="p-warn" id="p-warn" hidden></p>
 
   <div id="p-list"></div>
   <p class="p-empty" id="p-empty" hidden>没有匹配的文档</p>
 
-  <footer class="p-foot">在任意文档目录放一个 <code>doc.json</code> 就会登记到这里 · 文档用什么框架、什么样式写都可以</footer>
+  <footer class="p-foot">在库里任意文档目录放一个 <code>doc.json</code> 就会登记到这里 · 文档用什么框架、什么样式写都可以</footer>
 </main>
 
-<script src="portal/registry.js"></script>
-<script src="portal/portal.js"></script>
+<script src="{{A}}libraries.js"></script>
+<script src="{{A}}portal.js"></script>
 </body>
 </html>

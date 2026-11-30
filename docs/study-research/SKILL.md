@@ -16,13 +16,15 @@ description: >-
 
 ## 1 学习库在哪
 
-所有讲解页都收在一个「学习库」目录里。学习库同时是一个**文档网关**：根目录 `index.html` 是好看的索引首页（卡片 / 列表、搜索、按类型和标签筛选），**只管索引，不管文档怎么写**——任何目录里放一个 `doc.json` 就会被登记进来，不论那篇是用本 skill 的阅读器写的、手写 HTML，还是别的框架导出的站点。用阅读器写的文章还有左边目录树、⌘K 跨文章全文搜。
+所有讲解页都收在一个「学习库」目录里。学习库的首页是一个**文档门户**（卡片 / 列表、搜索、按库 / 类型 / 标签筛选），**只管索引，不管文档怎么写**——任何目录里放一个 `doc.json` 就会被登记进来，不论那篇是用本 skill 的阅读器写的、手写 HTML，还是别的框架导出的站点。用阅读器写的文章还有左边目录树、⌘K 跨文章全文搜。
+门户有两种用法：没登记门户时，库根自带一个只含本库的 `index.html`；用 `study.py hub <门户目录>` 登记后，库根不再生成首页，由门户目录汇总多个库（见第 5 节）。
 建议把学习库放在工作区里一个下划线开头的特殊目录（例如 `~/Bench/_study`）：一个单词、排在最前、一眼看出是特殊目录。
 
 ```
 _study/
-├── index.html · portal/                 ← 网关首页（生成物）
-├── site.json                           ← 网关标题 / 简介（手改）
+├── portal/registry.js · json           ← 本库登记表（生成物；门户读它）
+├── index.html                          ← 单库首页（生成物；登记到门户后不生成）
+├── site.json                           ← 库名 / 简介 / id / owner（手改；id、owner 用于登记到门户）
 ├── library.json                        ← 阅读器的文章分类 kinds（手改）
 ├── library.js · reader/                ← 阅读器的全库目录数据与样式脚本（生成物）
 └── docs/
@@ -41,9 +43,10 @@ _study/
 S=<本 skill 目录>/scripts/study.py        # 下文都用 $S 指它；python3 标准库即可
 python3 $S where                           # 看本机学习库在哪
 python3 $S init <目录> --samples   # 本机第一次用：建库 + 装「渲染样张」，并记住位置
+python3 $S hub <门户目录> --id <库id> --owner <名字>   # 可选：登记到门户（之后每次 build 自动更新登记）
 ```
 
-位置查找顺序：`--lib` > 环境变量 `STUDY_RESEARCH_LIBRARY` > `~/.config/study-research/config.json`。
+位置查找顺序：`--lib` > 环境变量 `STUDY_RESEARCH_LIBRARY` > `$XDG_CONFIG_HOME/study-research/config.json`（未设时为 `~/.config`）。
 `where` 报「还没有学习库」时，问用户放哪再 `init`，不要自己挑目录。
 
 ## 2 先判类型和档
@@ -101,7 +104,11 @@ python3 $S figures <id>        # 放后台跑，别等；需要 codex-image-gen 
 
 **6 · 收尾：**
 ```bash
-python3 $S set <id> verdict=观望 summary="一句话结论" tags=a,b status=done   # 写进 doc.json，上网关首页；结论：采用 / 试用 / 观望 / 不采用
+python3 $S set <id> verdict=观望 summary="一句话结论" tags=a,b   # 写进 doc.json；结论：采用 / 试用 / 观望 / 不采用
+```
+**发布要用户点头**：`new` 建的文章是草稿（`doc.json` 带 `hidden: true`），门户首页、阅读器目录树、翻页和全文搜索里都看不到，只能直接打开文章网址预览。把网址给用户看；用户明确说可以分享后再发布：
+```bash
+python3 $S publish <id>          # 去掉 hidden、status=done，门户上出现；撤回用 --undo
 ```
 结论改变了用户别处的方案文档，去那边改；值得长期记住的决定按用户的记忆约定记下。
 
@@ -113,7 +120,7 @@ python3 $S set <id> verdict=观望 summary="一句话结论" tags=a,b status=don
 - **图只画两层**：总图看整体，细节进时序图 / 分步图。
 - **说人话**：术语保留，第一次出现用 `.term` 或顺带一句白话。
 - **生成图出在文章自己的 `img/`**，不要出到会自动推送的公开仓库。
-- 学习库里的 `index.html`、`portal/`、`library.js`、每篇的 `index.html`、`reader/` 都是生成物，**别手改**：改正文改 `content.js`，改标题 / 结论 / 标签改 `doc.json`（或 `study.py set`），改样式改 skill。
+- 学习库里的 `index.html`、`portal/`、`library.js`，门户里的 `index.html`、`hub/`、每篇的 `index.html`、`reader/` 都是生成物，**别手改**：改正文改 `content.js`，改标题 / 结论 / 标签改 `doc.json`（或 `study.py set`），改样式改 skill。
 
 ## 5 分享与部署
 
@@ -123,23 +130,33 @@ python3 $S export <id> [--out 文件]   # 样式 / 脚本 / 字体 / 图片全�
 ```
 有 playwright 时 Mermaid 会预先画成亮 / 暗两套 SVG（不带 5.7 MB 的库）；有公式才内嵌 KaTeX；图片会压成 JPEG。导出版保留亮暗切换、本页导航、导图、代码导读等交互，只少了全库目录树。
 
-**整个库 → 团队文档网关：** 网关是纯静态文件，没有后端。网关和阅读器解耦：`scripts/portal.py` 只扫 `doc.json`、生成首页，可以单独拿去给任何文档目录用。
+**多个库 → 文档门户：** 门户是纯静态文件，没有后端，双击 `index.html` 就能看（file://），放到任何静态托管上也一样。门户和阅读器解耦：`scripts/portal.py` 只扫 `doc.json`、生成登记表和首页，可以单独拿去给任何文档目录用。
+
+两层登记，门户**不扫描任何目录**：
+1. 库：`portal.py build <库>` 扫描库内各目录的 `doc.json` → `<库>/portal/registry.json` + `registry.js`。
+2. 门户：门户目录的 `libraries.json` 列出各库（`id`、`name`、`owner`、`base`、`url`）。`base` 是库根相对门户的路径（本地双击打开用），或一个 http(s) 网址；`url` 是经网址打开时的路径 `/<id>/`，登记时自动生成，`hub build` 同时生成门户目录下的 `.nginx.conf`（`/<id>/` → 库目录），由托管门户的 nginx include，网址里不出现磁盘路径。文章网址是 `/<id>/<文章>/`（不带 `docs/`），为此登记了门户的库每篇会多一个生成的 `web.html` 外壳，nginx 优先返回它。门户打开时按清单逐个读各库的登记表。库内文档增删改只需重建那个库，门户不用动。
+3. 库怎么进清单：库自己登记。`study.py hub <门户>` 记下门户位置，之后每次 `study.py build` 都会更新本库在 `libraries.json` 里的条目；别的文档目录用 `portal.py hub add <门户> <库>`。也可以直接手改 `libraries.json`，改完跑 `portal.py hub build <门户>`。
+
+`libraries.json` 是唯一手改的文件；`hub/libraries.js` 是它的副本，因为本地双击打开时浏览器不让页面读 json。经 http 打开时门户直接读 json。地址栏 `#lib=<id>&kind=<类型>&tag=<标签>` 可分享筛选结果，阅读器顶栏的「总览」和类型链接会带着本库的 `#lib=` 跳回门户。
 
 同事接入一篇文档 = 在自己的文档目录（任意框架、任意样式）放一个 `doc.json`：
 ```json
 { "title": "标题", "summary": "一句话", "kind": "类型", "tags": ["标签"], "author": "名字",
   "date": "2026-11-29", "cover": "img/cover.png", "entry": "index.html", "route": "/my-doc" }
 ```
-只有 `title` 必填；`entry` 默认 `index.html`；`route` 是部署后的短路由；`hidden: true` 不上首页。
+只有 `title` 必填；`entry` 默认 `index.html`；`route` 是部署后的短路由；`hidden: true` 不上首页（阅读器目录树、翻页、全文搜索也不收）；文档在别处托管（如 Docusaurus 站点挂在门户的 `/handbook/` 下）时写 `"url": "/handbook/"`，首页直接链过去。
 
 ```bash
 P=<本 skill 目录>/scripts/portal.py
-python3 $P check <网关根目录>    # 查登记：缺标题、入口不存在、路由重复、日期格式
-python3 $P build <网关根目录>    # 扫描 → 首页 + portal/registry.json + 封面缩略图（study.py build 会自动调它）
+python3 $P check <库>            # 查登记：缺标题、入口不存在、路由重复、日期格式
+python3 $P build <库> [--standalone]   # 扫描 → portal/registry.json + 封面缩略图；--standalone 再写单库首页（study.py build 会自动调它）
+python3 $P hub add <门户> <库> [--id --name --owner]   # 登记 / 更新一个库并重建门户
+python3 $P hub rm <门户> <id>    # 去掉一个库
+python3 $P hub build <门户>      # 手改 libraries.json 之后重建门户
 python3 $P nginx <网关根目录> --server-name docs.example.com --web-root /srv/docs > docs.conf
                                  # 生成 nginx 配置：网关首页 + 每篇按 route 的短路由；注释里有加登录的写法
 ```
-服务器上「登记即上线」：文档目录推上来后跑一次 `portal.py build`（git hook / CI / 定时任务都行）。首页在服务器上优先读 `portal/registry.json`，本地双击打开读 `registry.js`。首页搜索只查登记信息；阅读器文章之间的全文搜索在浏览器里完成，几百篇以内够用。
+服务器上「登记即上线」：文档目录推上来后跑一次 `portal.py build`（git hook / CI / 定时任务都行）。首页在服务器上优先读 json，本地双击打开读 `.js`。短路由 `route` 只在单库站点部署时生效，门户汇总多个库时走相对路径。首页搜索只查登记信息；阅读器文章之间的全文搜索在浏览器里完成，几百篇以内够用。
 
 ## 6 维护阅读模板（持续迭代就改这里）
 

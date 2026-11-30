@@ -2,8 +2,12 @@
   "title": "自由格式示例：一页手写的笔记",
   "summary": "不用任何框架、自己写样式的文档，放一个 doc.json 就能登记进网关——网关只管索引，不管你怎么写",
   "kind": "方法",
-  "tags": ["网关", "示例"],
+  "tags": [
+    "网关",
+    "示例"
+  ],
   "author": "示例",
   "date": "2026-11-29",
-  "route": "/free-sample"
+  "route": "/free-sample",
+  "cover": "img/cover.jpg"
 }

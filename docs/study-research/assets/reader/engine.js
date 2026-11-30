@@ -26,10 +26,18 @@
   const KINDS = (R.kinds || ["项目拆解", "原理精讲", "领域地图", "方法"]).map(k => typeof k === "string" ? k : k.name);
   const KIND_ICON = Object.fromEntries((R.kinds || []).filter(k => typeof k === "object").map(k => [k.name, k.icon]));
   ["box", "atom", "map", "book"].forEach((ic, i) => { if (KINDS[i] && !KIND_ICON[KINDS[i]]) KIND_ICON[KINDS[i]] = ic; });
-  const LIB = R.library || [];
+  // 隐藏的文章（草稿、样张）不进目录树、翻页和全文搜索，只有打开它自己时可见
+  const LIB = (R.library || []).filter(e => !e.hidden || e.id === docId);
   const entryOf = id => LIB.find(e => e.id === id);
   // 部署到服务器且登记了短路由（doc.json 的 route）就走短路由，本地打开走相对路径——和网关首页同一规则
-  const urlOf = e => location.protocol.startsWith("http") && e.route ? e.route.replace(/\/$/, "") + "/" : ROOT + e.href;
+  const HTTP = location.protocol.startsWith("http");
+  // 经网址打开、库登记在门户时，网址里不带 docs/ 和 index.html（/<库 id>/<文章>/），nginx 负责映射回文件
+  const webPath = p => HTTP && R.homeUrl ? p.replace(/^docs\//, "") : p;
+  const urlOf = e => HTTP && e.route ? e.route.replace(/\/$/, "") + "/" : HTTP ? (ROOT + webPath(e.href)).replace(/(^|\/)index\.html$/, "$1") : ROOT + e.href;
+  // 首页：学习库登记到门户（hub）后，library.js 的 home 指向门户并带上本库筛选；没登记就是库根的 index.html
+  // 经网址打开且库登记在门户时用 homeUrl（门户网址，如 /#lib=me），本地打开用 home（相对路径）
+  const HOME = HTTP && R.homeUrl ? R.homeUrl : ROOT + (R.home || "index.html");
+  const homeAt = kind => { const [u, h] = HOME.split("#"); const q = new URLSearchParams(h || ""); if (kind) q.set("kind", kind); const s = q.toString(); return s ? u + "#" + s : u; };
   const D = R.docs[docId];
   const docEl = $("#doc");
   docEl.innerHTML = D.html.replaceAll("{{A}}", D.assetBase || "");
@@ -95,14 +103,14 @@
   /* ---------- 5 目录树 ---------- */
   const tree = $("#tree");
   if (!R.tree && LIB.length) R.tree = [
-    { group: "总览", icon: "radar", items: [{ title: R.title || "学习库", id: "home", href: "index.html" }] },
+    { group: "总览", icon: "radar", items: [{ title: R.title || "学习库", id: "home", href: R.home || "index.html" }] },
     ...KINDS.map(k => ({ group: k, icon: KIND_ICON[k], items: LIB.filter(e => e.kind === k).map(e => ({ title: e.title, id: e.id, href: e.href, route: e.route, badge: e.verdict })) })).filter(g => g.items.length),
   ];
   R.tree = R.tree || [];
-  const hrefOf = i => i.doc ? `?doc=${i.doc}` : i.id ? (i.id === "home" ? ROOT + i.href : urlOf(i)) : i.href;
+  const hrefOf = i => i.doc ? `?doc=${i.doc}` : i.id ? (i.id === "home" ? homeAt() : urlOf(i)) : i.href;
   // 顶栏分区（#seg）：雷达 + 各类型，当前类型标出
   const seg = $("#seg");
-  if (seg && LIB.length) seg.innerHTML = [["总览", ROOT + "index.html", docId === "home"], ...KINDS.filter(k => LIB.some(e => e.kind === k)).map(k => [k, ROOT + "index.html#k-" + encodeURIComponent(k), D.kind === k])]
+  if (seg && LIB.length) seg.innerHTML = [["总览", homeAt(), docId === "home"], ...KINDS.filter(k => LIB.some(e => e.kind === k)).map(k => [k, homeAt(k), D.kind === k])]
     .map(([t, h, on]) => `<a href="${h}"${on ? ' class="on"' : ""}>${t}</a>`).join("");
   if (tree) {
     tree.insertAdjacentHTML("beforeend", R.tree.map(g => `
@@ -436,7 +444,7 @@
   let index = [], indexed = null;
   const buildIndex = () => indexed || (indexed = (async () => {
     // 学习库模式：把其他文章的 content.js 按需载进来，做跨文章全文搜索
-    await Promise.all(LIB.filter(e => e.id !== docId && !R.docs[e.id] && e.src).map(e => loadAbs(ROOT + e.src).catch(() => {})));
+    await Promise.all(LIB.filter(e => e.id !== docId && !R.docs[e.id] && e.src).map(e => loadAbs(ROOT + webPath(e.src)).catch(() => {})));
     index = [];
     Object.entries(R.docs).forEach(([id, d]) => {
       if (id === "home") return;
@@ -450,7 +458,7 @@
     });
     LIB.forEach(e => { if (!R.docs[e.id]) index.push({ kind: "doc", t: e.title, sub: e.kind, href: urlOf(e), text: "" }); });
     R.tree.forEach(g => g.items.forEach(i => { if (!i.doc && !i.id) index.push({ kind: "link", t: i.title, sub: g.group, href: i.href, text: "" }); }));
-    if (docId !== "home") index.push({ kind: "link", t: R.title || "学习库", sub: "总览", href: ROOT + "index.html", text: "" });
+    if (docId !== "home") index.push({ kind: "link", t: R.title || "学习库", sub: "总览", href: homeAt(), text: "" });
   })());
   const pal = document.createElement("div"); pal.className = "cmdk";
   pal.innerHTML = `<div class="cmdk-box" role="dialog" aria-modal="true" aria-label="搜索">
