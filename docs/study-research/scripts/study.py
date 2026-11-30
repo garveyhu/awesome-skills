@@ -109,7 +109,7 @@ def build(lib: Path):
     site = portal.site_of(lib)
     docs = sorted(docs, key=lambda d: d.get("date", ""), reverse=True)
     entries = [{"id": d["id"], **({"hidden": True} if d.get("hidden") else {}), "title": d.get("title", d["id"]), "kind": d.get("kind", "其他"), "verdict": d.get("verdict", ""),
-                "one": d.get("summary", ""), "date": d.get("date", ""), "href": d["href"], **({"src": d["src"]} if d.get("src") else {}), **({"route": d["route"]} if d.get("route") and not hub else {})} for d in docs]
+                "one": d.get("summary", ""), "date": d.get("date", ""), "href": d["href"], **({"src": d["src"]} if d.get("src") else {}), **({"route": d["route"]} if d.get("route") and not hub else {})} for d in docs if not d.get("hidden")]
     kinds = kinds_of(lib)
     extra = [k for k in dict.fromkeys(e["kind"] for e in entries) if k not in [x["name"] for x in kinds]]
     meta = {"title": site.get("title", "学习库"), **({"home": home, "homeUrl": home_url} if home else {}), "kinds": kinds + [{"name": k, "icon": "book"} for k in extra], "library": entries}
@@ -166,10 +166,31 @@ def doc_dir(lib: Path, did: str) -> Path:
     return dd
 
 
+def web_links(lib: Path, did: str | None = None) -> dict:
+    """门户的网址：libraries.json 的 site.url（团队访问）与 site.preview_url（本人预览，草稿只有它能打开）。没配就是空。"""
+    hub = hub_path()
+    if not hub or not (hub / "libraries.json").exists():
+        return {}
+    data = portal.hub_read(hub)
+    base = os.path.relpath(lib, hub).replace(os.sep, "/").rstrip("/") + "/"
+    entry = next((l for l in data.get("libraries", []) if l.get("base") == base), None)
+    site = data.get("site", {})
+    out = {}
+    for k in ("url", "preview_url"):
+        root = (site.get(k) or "").rstrip("/")
+        if root:
+            out[k] = root + "/" + (f"{entry['url'].strip('/')}/{did}/" if did and entry and entry.get("url") else "")
+    return out
+
+
 def cmd_where(a):
-    print(lib_path(a.lib))
+    lib = lib_path(a.lib)
+    print(lib)
     hub = hub_path()
     print(f"门户：{hub}" if hub else "门户：未登记（库根自带单库首页；study.py hub <门户目录> 登记）")
+    w = web_links(lib)
+    if w.get("url"): print(f"门户网址（给别人）：{w['url']}")
+    if w.get("preview_url"): print(f"本人预览网址（草稿只有它能打开）：{w['preview_url']}")
 
 
 def cmd_list(a):
@@ -199,6 +220,9 @@ def cmd_new(a):
     write_json(dd / "doc.json", {"title": a.title, "summary": "", "kind": kind["name"], "tags": [], "date": iso,
                                  "cover": "img/01-hero.png", "verdict": "", "status": "draft", "hidden": True})
     build(lib)
+    w = web_links(lib, did)
+    if w.get("preview_url"):
+        print(f"  预览：{w['preview_url']}")
     print(f"✓ 新文章：{dd}（草稿：门户和目录树里看不到，直接打开文章网址预览；用户确认后 study.py publish {did}）\n  正文写 content.js；登记信息在 doc.json；出图任务放 figures/jobs/；子智能体原始报告放 raw/")
 
 
@@ -227,6 +251,9 @@ def cmd_publish(a):
     write_json(f, meta)
     build(lib)
     print(f"✓ {'已撤回为草稿' if a.undo else '已发布'}：{a.id}")
+    w = web_links(lib, a.id)
+    if w.get("url") and not a.undo:
+        print(f"  网址：{w['url']}")
 
 
 def cmd_hub(a):

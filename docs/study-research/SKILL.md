@@ -5,8 +5,8 @@ description: >-
   顶级阅读体验的 HTML 讲解页，收进本机「学习库」：亮暗双主题、左目录树 + 右本页导航（可收起）、
   ⌘K 全文搜索、思维导图、Mermaid、可交互架构图、代码导读、分步图解、KaTeX 公式、生成图配图。
   三类模板（项目拆解 / 原理精讲 / 领域地图）× 三档深度（速览 / 吃透 / 深挖），子智能体并行调查、
-  主会话核对出处、Codex 后台出图。Use when the user says 学一下 X / 速览一下 X / 深挖 X / 研究一下这个项目 /
-  拆解这个产品 / 讲透这个原理 / 帮我做选型地图 / 把 X 整理成讲解页 / study X / research this repo,
+  主会话核对出处、Codex 后台出图。Use when the user says 学一下 X / 调研一下 X / 帮我调研 X / 速览一下 X / 深挖 X / 研究一下这个项目 /
+  拆解这个产品 / 讲透这个原理 / 帮我做选型地图 / 把 X 整理成讲解页 / study X / research X / research this repo,
   or wants to add to or maintain their study library (学习库) and its reading template.
 ---
 
@@ -62,7 +62,7 @@ python3 $S hub <门户目录> --id <库id> --owner <名字>   # 可选：登记�
 | 档 | 用户说 | 产出 |
 |---|---|---|
 | 速览 | 「速览一下 X」 | 页头 + 速览卡 + 一张总图，正文六节可只留结论句 |
-| 吃透（默认） | 「学一下 X」 | 完整六节，3–5 张生成图 |
+| 吃透（默认） | 「学一下 X」「调研一下 X」 | 完整六节，3–5 张生成图 |
 | 深挖 | 「深挖 X 的某某」 | 在已有文章下再开一篇（常是原理精讲），要动手就在文章目录开 `lab/` |
 
 方法论、六问为什么这么定、研究依据 → `references/method.md`。
@@ -106,7 +106,7 @@ python3 $S figures <id>        # 放后台跑，别等；需要 codex-image-gen 
 ```bash
 python3 $S set <id> verdict=观望 summary="一句话结论" tags=a,b   # 写进 doc.json；结论：采用 / 试用 / 观望 / 不采用
 ```
-**发布要用户点头**：`new` 建的文章是草稿（`doc.json` 带 `hidden: true`），门户首页、阅读器目录树、翻页和全文搜索里都看不到，只能直接打开文章网址预览。把网址给用户看；用户明确说可以分享后再发布：
+**发布要用户点头**：`new` 建的文章是草稿（`doc.json` 带 `hidden: true`），不写进登记表和目录数据，门户首页、阅读器目录树、翻页和全文搜索里都看不到；门户经 nginx 托管时草稿对外 404，只有门户 `libraries.json` 的 `preview_hosts` 里的域名能直接打开文章网址预览。把网址给用户看（`new` 会打印预览网址；`where` 列出门户的团队网址和本人预览网址，来自门户 `libraries.json` 的 `site.url` / `site.preview_url`）；用户明确说可以分享后再发布：
 ```bash
 python3 $S publish <id>          # 去掉 hidden、status=done，门户上出现；撤回用 --undo
 ```

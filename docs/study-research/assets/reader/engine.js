@@ -26,7 +26,7 @@
   const KINDS = (R.kinds || ["项目拆解", "原理精讲", "领域地图", "方法"]).map(k => typeof k === "string" ? k : k.name);
   const KIND_ICON = Object.fromEntries((R.kinds || []).filter(k => typeof k === "object").map(k => [k.name, k.icon]));
   ["box", "atom", "map", "book"].forEach((ic, i) => { if (KINDS[i] && !KIND_ICON[KINDS[i]]) KIND_ICON[KINDS[i]] = ic; });
-  // 隐藏的文章（草稿、样张）不进目录树、翻页和全文搜索，只有打开它自己时可见
+  // 隐藏的文章（草稿、样张）build 时就不写进 library.js，这里再兜一层
   const LIB = (R.library || []).filter(e => !e.hidden || e.id === docId);
   const entryOf = id => LIB.find(e => e.id === id);
   // 部署到服务器且登记了短路由（doc.json 的 route）就走短路由，本地打开走相对路径——和网关首页同一规则

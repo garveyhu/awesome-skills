@@ -28,7 +28,9 @@ doc.json（只有 title 必填）：
   id / owner 用于登记到门户；不写时 id 取目录名
 
 门户的 libraries.json：
-  {"site": {"title": "文档门户", "description": "……"},
+  {"site": {"title": "文档门户", "description": "……",
+            "url": "http://docs.example.com", "preview_url": "https://docs-me.example.com"},   可选：团队网址 / 本人预览网址，study.py 据此给出文章链接
+   "preview_hosts": ["docs.example.com"],     可选：草稿（hidden）只有这些域名能打开预览，其余一律 404
    "libraries": [{"id": "me", "name": "学习库", "owner": "名字", "base": "../_study/", "added": "2026-11-30"}]}
   base 是库根相对门户目录的路径，也可以是 http(s) 网址；"hidden": true 暂时不显示
 
@@ -110,17 +112,18 @@ def build(root: Path, standalone: bool = False) -> list[dict]:
     root = root.resolve()
     docs = scan(root)
     pd = root / "portal"; pd.mkdir(exist_ok=True)
-    thumbs(root, docs)
+    shown = [d for d in docs if not d.get("hidden")]   # 隐藏的（草稿、样张）不进登记表：对外连标题都不露
+    thumbs(root, shown)
     site = site_of(root)
-    reg = {"site": site, "generated": datetime.now().isoformat(timespec="seconds"), "docs": docs}
+    reg = {"site": site, "generated": datetime.now().isoformat(timespec="seconds"), "docs": shown}
     (pd / "registry.json").write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
     (pd / "registry.js").write_text("/* 由 portal.py build 生成，别手改 */\nwindow.PORTAL = " + json.dumps(reg, ensure_ascii=False) + ";\n", encoding="utf-8")
     if standalone:
         write_page(root, "portal/", {"site": {}, "libraries": [{"id": site.get("id") or root.name, "base": ""}]})
-        print(f"✓ 库：{len(docs)} 篇已登记 → {root / 'index.html'}")
+        print(f"✓ 库：{len(shown)} 篇已登记（另有 {len(docs) - len(shown)} 篇隐藏）→ {root / 'index.html'}")
     else:
         drop_page(root, "portal/")
-        print(f"✓ 库：{len(docs)} 篇已登记 → {pd / 'registry.js'}")
+        print(f"✓ 库：{len(shown)} 篇已登记（另有 {len(docs) - len(shown)} 篇隐藏）→ {pd / 'registry.js'}")
     return docs
 
 
@@ -197,6 +200,19 @@ def write_nginx(hub: Path, data: dict):
     """门户网址到本机库目录的映射：/<库 id>/ → 库根。写到门户目录的 .nginx.conf（点开头，不会被网页读到），
     网关站点配置 include 它；库清单变了要让 nginx 重载（17 上是 gw apply）。"""
     lines = ["# 由 portal.py hub build 按 libraries.json 生成，别手改", "# 门户在 /；每个本机库在 /<id>/（经网址打开时用，网址里不出现磁盘路径）"]
+    # 草稿（doc.json 的 hidden）对外一律 404，只有 libraries.json 的 preview_hosts 里的域名能打开预览。
+    # 正则 location 按出现顺序匹配，这些要写在通用映射前面；用命名捕获，if 里的正则匹配会清掉 $1 $2。
+    hosts = data.get("preview_hosts") or []
+    guard = f'if ($host !~* "^(?:{"|".join(re.escape(h) for h in hosts)})$") {{ return 404; }}' if hosts else "return 404;"
+    for l in data.get("libraries", []):
+        b = l.get("base", "")
+        if re.match(r"https?://", b) or not l.get("url"):
+            continue
+        d = (hub / b).resolve()
+        drafts = [x for x in scan(d) if x.get("hidden") and x["path"].startswith("docs/")]
+        if drafts:
+            names = "|".join(re.escape(x["path"][5:]) for x in drafts)
+            lines.append(f"location ~ ^{re.escape(l['url'])}(?:docs/)?(?<draft>{names})(?<rest>/.*)?$ {{ {guard} alias {d}/docs/$draft$rest; index web.html index.html; add_header Cache-Control \"no-cache\"; }}")
     for l in data.get("libraries", []):
         b = l.get("base", "")
         if re.match(r"https?://", b) or not l.get("url"):
