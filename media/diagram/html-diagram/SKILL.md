@@ -38,7 +38,7 @@ metadata:
 
 **如果上下文不足以画图（用户只说"画一张架构图"但没给任何节点/关系信息），直接告诉用户缺什么、停下，不要凭空发明内容。**
 
-需要先做"画什么"的，引导用户用 `brainstorming`；零散需求 → `req-to-ai-spec`；写设计文档 → `doc-coauthoring`。本 skill 永远是"内容已就位"之后的最后一公里。
+需要先确认画什么时用 `brainstorming`，把零散需求整理成可验证规格时用 `product-sdd`，撰写设计文档时用 `doc-coauthoring`。内容确定后再用本 skill 出图。
 
 ---
 

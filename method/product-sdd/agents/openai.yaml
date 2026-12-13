@@ -1,0 +1,4 @@
+interface:
+  display_name: "Product SDD · 规格驱动开发"
+  short_description: "整理资料与规格，从想法到设计、实现、验证和下一轮跨会话接手"
+  default_prompt: "使用 $product-sdd，先分清 docs 中的依据和 specs 中的可验约定，说明现状、本轮差异及验证方式，按实际项目类型和授权范围继续。"

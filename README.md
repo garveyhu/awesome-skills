@@ -24,7 +24,6 @@ These aren't generic "do-anything assistants." Each skill takes a stance: my tec
 | **wiki-creator** | Deep-scan a project into DeepWiki-style multi-file docs (Mermaid, Docsify-ready) |
 | **docs-site-creator** | Create documentation sites with a two-provider router: Docsify (zero-build, offline single-file) for simple docs, Docusaurus 3 (module tabs / local search / dark mode / brandable theme) for professional portals |
 | **study-research** | Learn anything — a repo, product, principle, paper or a field's options — with parallel sub-agent research, source-checked claims and generated figures, then publish a beautifully readable HTML explainer into your personal study library: light/dark themes, collapsible tree and on-page nav, full-text search, mind maps, Mermaid, code walkthroughs, step-by-step figures, KaTeX |
-| **req-to-ai-spec** | Turn scattered requirements (text / screenshots / legacy code) into structured, AI-friendly specs a coding agent can run with |
 | **notion-chat-archiver** | Summarize an AI conversation and archive it into a personal Notion database (topic / takeaways / tags) |
 | **solution-vault** | A personal solution library to replicate proven implementations (OAuth, uploads, payments…) across projects |
 | **pdf-craft** | Typeset content into print-grade PDFs via HTML+CSS — four layout systems (government filing / business proposal / technical report / resume) plus a typography linter for Chinese print conventions |
@@ -66,6 +65,7 @@ These aren't generic "do-anything assistants." Each skill takes a stance: my tec
 
 | skill | what it does |
 |---|---|
+| **[product-sdd](./method/product-sdd/SKILL.md)** | Manage product changes with spec-driven development. Trace each rule to acceptance criteria and test evidence, update the verified baseline, and leave a clear next step for the next session. |
 | **skill-management** | My skill-management methodology itself: organize many skills as source → category → skill, driven by a single `registry`, reusable across Claude Code, Gemini, Pi & Codex with per-agent sync whitelists and bundled tooling. **Any AI can read it and replicate the whole setup** |
 | **self-improving-workflow** | A universal methodology: four reviewer sub-agents for collaborative learning + a single `/run` entrypoint for long-running autonomous execution |
 | **memory-palace** | Guide anyone to build a platform-agnostic personal memory system: one Obsidian vault (plain Markdown) that Claude / Codex / Gemini read & write together, so every agent understands *you* over time — memory visible, editable, portable. Subcommands help/init/interview/extract/distill/review/analyze; deterministic zero-dep engine `mp.py`. Distils from Karpathy / OpenClaw / Hermes / open-second-brain / mem0 |

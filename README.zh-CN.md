@@ -24,7 +24,6 @@
 | **wiki-creator** | 深扫项目生成 DeepWiki 式多文件文档（中文 + Mermaid，配 Docsify 直接可读） |
 | **docs-site-creator** | 文档站统一入口（双 provider 路由）：简单文档走 Docsify（零构建、可编译离线单文件），专业站走 Docusaurus 3（多模块导航 / 中文搜索 / 暗色 / 品牌级定制） |
 | **study-research** | 学一样东西（开源项目 / 产品 / 原理 / 论文 / 一个方向的选型），并行调查 + 核对出处 + 生成图配图，产出一篇顶级阅读体验的 HTML 讲解页收进「学习库」：亮暗双主题、可收起的目录与本页导航、全文搜索、思维导图、Mermaid、代码导读、分步图解、公式 |
-| **req-to-ai-spec** | 把零散需求（文字 / 截图 / 旧代码）转成结构化、AI 友好的需求规格，交给编码 agent 直接开干 |
 | **notion-chat-archiver** | 把一次 AI 对话总结归档进 Notion 对话录库（带主题 / 要点 / 标签等元数据） |
 | **solution-vault** | 个人方案库：把验证过的技术方案（OAuth、文件上传、支付…）跨项目复刻 |
 | **pdf-craft** | 走 HTML+CSS 把内容排成印刷级 PDF——四套版式（政务申报 / 商业提案 / 技术报告 / 简历）+ 中文排版自检 |
@@ -66,6 +65,7 @@
 
 | skill | 做什么 |
 |---|---|
+| **[product-sdd](./method/product-sdd/SKILL.md)** | 用规格驱动开发（SDD）管理产品迭代。每轮记录变更和保留项，关联验收条件与实测证据，通过后更新现行规格，留下下一次接手的入口。 |
 | **skill-management** | 我管理 skill 的方法论本身：把大量 skill 按「来源 → 分类 → skill」三级组织、单一 `registry` 驱动，通过各 agent 独立白名单跨 Claude Code、Gemini、Pi 与 Codex 复用，自带工具。**别人的 AI 读完即可复刻同一套** |
 | **self-improving-workflow** | 通用方法论：4 个评审子 agent 协同学习 + `/run` 单入口长任务自主执行 |
 | **memory-palace** | 引导任何人搭建平台无关的个人记忆系统：一座 Obsidian vault（纯 Markdown）让 Claude / Codex / Gemini 共读共写「你是谁/项目/偏好/决策」，越用越懂你、记忆可见可改可带走。子命令 help/init/interview/extract/distill/review/analyze；确定性零依赖引擎 `mp.py`。吸收自 Karpathy / OpenClaw / Hermes / open-second-brain / mem0 |
