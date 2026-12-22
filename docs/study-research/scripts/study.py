@@ -5,7 +5,7 @@
   portal/registry.js · json     本库登记表（portal.py 扫描各目录的 doc.json 生成，别手改）
   index.html · portal/          单库首页（只在没登记到门户时生成）
   site.json                     库名 / 简介 / id / owner（登记到门户时用）
-  library.json                  学习库设置：文章分类（kinds）
+  library.json                  学习库设置：技术主题（topics）与写作类型（kinds）
   library.js                    阅读器用的全库目录数据（build 生成，别手改）
   reader/                       study-research 阅读器（由 init / upgrade 从 skill 复制）
   docs/<YYMMDD-study|research-主题>/   一次学习一个目录：
@@ -22,10 +22,10 @@
   study.py init <目录> [--title 学习库] [--samples] [--hub 门户目录]
   study.py hub [<门户目录>] [--id me --owner 名字] | --off     登记到门户 / 退回单库首页
   study.py where | list
-  study.py new <主题> --kind 项目拆解 --title "标题" [--date YYMMDD] [--prefix study|research]
+  study.py new <主题> --kind 项目拆解 --title "标题" [--topic 技术ID --order 1] [--date YYMMDD] [--prefix study|research]
   study.py publish <id> [--undo]   用户确认可以分享后发布到门户（新文章默认是隐藏的草稿）
   study.py set <id> verdict=观望 summary="一句话结论" [title=… kind=… tags=a,b author=… status=done]
-  study.py build                 重新生成网关首页、目录数据和每篇的外壳
+  study.py build [--no-hub]      重建库首页/合集单卡、全篇目录及外壳；--no-hub 不接触全局门户
   study.py upgrade               用 skill 里最新的阅读器覆盖学习库的 reader/，再 build
   study.py figures <id> [--only a,b] [--force] [--concurrency 3]
   study.py check <id> [--width 1440]   浏览器打开亮 / 暗两种主题截图，报脚本错误
@@ -85,6 +85,11 @@ def kinds_of(lib: Path) -> list[dict]:
     return json.loads((lib / "library.json").read_text(encoding="utf-8")).get("kinds") or DEFAULT_KINDS
 
 
+def topics_of(lib: Path) -> list[dict]:
+    """Topics are subjects; kinds remain writing templates (legacy libraries may omit topics)."""
+    return read_json(lib / "library.json").get("topics") or []
+
+
 def read_json(f: Path) -> dict:
     return json.loads(f.read_text(encoding="utf-8"))
 
@@ -97,9 +102,18 @@ def esc(s) -> str:
     return str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
+def reader_shell(doc_title: str, collection_title: str) -> str:
+    """Use the portal's canonical book for both offline and hosted article pages."""
+    title = f"{doc_title} · {collection_title}" if doc_title != collection_title else doc_title
+    return ((ASSETS / "shell.html").read_text(encoding="utf-8")
+            .replace("{{BOOK_ICON}}", data_uri(ASSETS / "portal/favicon.svg"))
+            .replace("{{TITLE}}", esc(title))
+            .replace("{{LIBTITLE}}", esc(collection_title or "学习库")))
+
+
 # ---------- build：网关首页 + 阅读器目录数据 + 每篇外壳 ----------
-def build(lib: Path):
-    hub = hub_path()
+def build(lib: Path, offline: bool = False):
+    hub = None if offline else hub_path()
     docs = portal.build(lib, standalone=hub is None)   # 扫描所有 doc.json → portal/registry.js（没配门户时库根再写单库首页）
     home = home_url = None
     if hub:                                            # 配了门户：库自己去门户登记，阅读器的「总览」指向门户并筛出本库
@@ -109,19 +123,22 @@ def build(lib: Path):
     site = portal.site_of(lib)
     docs = sorted(docs, key=lambda d: d.get("date", ""), reverse=True)
     entries = [{"id": d["id"], **({"hidden": True} if d.get("hidden") else {}), "title": d.get("title", d["id"]), "kind": d.get("kind", "其他"), "verdict": d.get("verdict", ""),
-                "one": d.get("summary", ""), "date": d.get("date", ""), "href": d["href"], **({"src": d["src"]} if d.get("src") else {}), **({"route": d["route"]} if d.get("route") and not hub else {})} for d in docs if not d.get("hidden")]
+                "one": d.get("summary", ""), "date": d.get("date", ""), "href": d["href"], **{k: d[k] for k in ("src", "topic", "section", "order") if k in d}, **({"route": d["route"]} if d.get("route") and not hub else {})} for d in docs if not d.get("hidden")]
     kinds = kinds_of(lib)
     extra = [k for k in dict.fromkeys(e["kind"] for e in entries) if k not in [x["name"] for x in kinds]]
-    meta = {"title": site.get("title", "学习库"), **({"home": home, "homeUrl": home_url} if home else {}), "kinds": kinds + [{"name": k, "icon": "book"} for k in extra], "library": entries}
+    landing = portal.landing_of(site, docs)
+    meta = {"title": site.get("title", "学习库"), **({"home": home, "homeUrl": home_url} if home else {}),
+            "collection": bool(site.get("collection")), "landingId": landing["id"] if landing else None,
+            "topics": topics_of(lib), "kinds": kinds + [{"name": k, "icon": "book"} for k in extra], "library": entries}
     (lib / "library.js").write_text(
         "/* 由 study.py build 生成，别手改 */\nwindow.READER = window.READER || { docs: {} };\nObject.assign(window.READER, "
         + json.dumps(meta, ensure_ascii=False, indent=1) + ");\n", encoding="utf-8")
-    shell = (ASSETS / "shell.html").read_text(encoding="utf-8")
     n = 0
     for d in docs:                                 # 只给 study-research 阅读器写的文章（有 content.js）生成外壳
         dd = lib / d["path"]
-        if (dd / "content.js").exists() and d["entry"] == "index.html":
+        if not d.get("standalone") and (dd / "content.js").exists() and d["entry"] == "index.html":
             depth = len(Path(d["path"]).parts)
+            shell = reader_shell(d["title"], meta["title"])
             (dd / "index.html").write_text(shell.replace("{{ROOT}}", "../" * depth).replace("{{CONTENT}}", "content.js"), encoding="utf-8"); n += 1
             # 登记了门户：网址是 /<库 id>/<文章>/（不带 docs/），比文件路径少一层，另写一个 web.html 外壳给 nginx 用
             web = dd / "web.html"
@@ -203,6 +220,19 @@ def cmd_new(a):
     lib = lib_path(a.lib)
     kinds = kinds_of(lib)
     kind = next((k for k in kinds if k["name"] == a.kind), None) or die(f"没有分类「{a.kind}」，可选：{'、'.join(k['name'] for k in kinds)}")
+    topics = topics_of(lib)
+    topic = getattr(a, "topic", None)
+    order = getattr(a, "order", None)
+    if topics or portal.site_of(lib).get("collection"):
+        if not topic or topic not in {t["id"] for t in topics}:
+            die("新文章必须指定有效 --topic，可选：" + "、".join(t["id"] for t in topics))
+    elif topic:
+        die("请先在 library.json 的 topics 中声明主题，再使用 --topic")
+    if order is not None and (order < 1 or not topic):
+        die("--order 必须为正整数，且需要 --topic")
+    if topic and order is None:
+        order = max((d.get("order", 0) for d in portal.scan(lib)
+                     if d.get("topic") == topic and type(d.get("order")) is int), default=0) + 1
     day = a.date or date.today().strftime("%y%m%d")
     slug = re.sub(r"[^a-z0-9-]+", "-", a.slug.lower()).strip("-")
     prefix = a.prefix or kind.get("prefix") or "study"
@@ -218,7 +248,8 @@ def cmd_new(a):
         tpl = tpl.replace(k, v)
     (dd / "content.js").write_text(tpl, encoding="utf-8")
     write_json(dd / "doc.json", {"title": a.title, "summary": "", "kind": kind["name"], "tags": [], "date": iso,
-                                 "cover": "img/01-hero.png", "verdict": "", "status": "draft", "hidden": True})
+                                 "cover": "img/01-hero.png", "verdict": "", "status": "draft", "hidden": True,
+                                 **({"topic": topic, "order": order} if topic else {})})
     build(lib)
     w = web_links(lib, did)
     if w.get("preview_url"):
@@ -271,7 +302,7 @@ def cmd_hub(a):
 
 
 def cmd_build(a):
-    build(lib_path(a.lib))
+    build(lib_path(a.lib), offline=a.no_hub)
 
 
 def cmd_upgrade(a):
@@ -465,12 +496,10 @@ def cmd_export(a):
     css = inline_css_urls((rd / "vendor/fonts/fonts.css").read_text(encoding="utf-8"), rd / "vendor/fonts")
     css += "\n".join((rd / f).read_text(encoding="utf-8") for f in ("reader.css", "chrome.css", "layout.css"))
     css += "\n/* 单文件导出：没有全库目录树 */ .shell{--tw:0px!important}.tree,.edge,.tree-tog,.menu-btn,.seg{display:none!important}main{grid-column:2}\n" + extra_css
-    shell = (ASSETS / "shell.html").read_text(encoding="utf-8")
-    head, body = shell.split("</head>", 1)
-    head = re.sub(r'<link rel="stylesheet"[^>]*>\n?', "", head)
     title = portal.site_of(lib).get("title", "学习库")
     doc_title = read_json(dd / "doc.json").get("title", a.id) if (dd / "doc.json").exists() else a.id
-    head = re.sub(r"<title>.*?</title>", f"<title>{esc(doc_title)}</title>", head) + f"<style>{css}</style>\n</head>"
+    head, body = reader_shell(doc_title, title).split("</head>", 1)
+    head = re.sub(r'<link rel="stylesheet"[^>]*>\n?', "", head) + f"<style>{css}</style>\n</head>"
     body = re.sub(r'<script src="[^"]*"></script>\n?', "", body)
     body = body.replace('href="{{ROOT}}index.html"', 'href="#"')
     body = body.replace('<script>window.READER_ROOT = "{{ROOT}}"; window.Prism = { manual: true };</script>',
@@ -493,10 +522,10 @@ def main():
     p = sp.add_parser("hub", help="登记到门户：门户目录的 libraries.json 记下本库，门户首页汇总各库"); p.add_argument("dir", nargs="?"); p.add_argument("--id"); p.add_argument("--owner"); p.add_argument("--off", action="store_true"); p.set_defaults(f=cmd_hub)
     sp.add_parser("where").set_defaults(f=cmd_where)
     sp.add_parser("list").set_defaults(f=cmd_list)
-    p = sp.add_parser("new"); p.add_argument("slug"); p.add_argument("--kind", required=True); p.add_argument("--title", required=True); p.add_argument("--date"); p.add_argument("--prefix", choices=["study", "research"]); p.set_defaults(f=cmd_new)
+    p = sp.add_parser("new"); p.add_argument("slug"); p.add_argument("--kind", required=True); p.add_argument("--title", required=True); p.add_argument("--date"); p.add_argument("--prefix", choices=["study", "research"]); p.add_argument("--topic", help="library.json topics 中的技术主题 ID（合集必填）"); p.add_argument("--order", type=int, help="主题内篇序，默认接在已有文章后"); p.set_defaults(f=cmd_new)
     p = sp.add_parser("set"); p.add_argument("id"); p.add_argument("pairs", nargs="+"); p.set_defaults(f=cmd_set)
     p = sp.add_parser("publish", help="用户确认后发布到门户（去掉 hidden）"); p.add_argument("id"); p.add_argument("--undo", action="store_true"); p.set_defaults(f=cmd_publish)
-    sp.add_parser("build").set_defaults(f=cmd_build)
+    p = sp.add_parser("build"); p.add_argument("--no-hub", action="store_true", help="仅构建指定库，不读取/更新门户或全局配置"); p.set_defaults(f=cmd_build)
     sp.add_parser("upgrade").set_defaults(f=cmd_upgrade)
     p = sp.add_parser("figures"); p.add_argument("id"); p.add_argument("--only"); p.add_argument("--force", action="store_true"); p.add_argument("--concurrency", type=int, default=3); p.set_defaults(f=cmd_figures)
     p = sp.add_parser("check"); p.add_argument("id"); p.add_argument("--width", type=int, default=1440); p.set_defaults(f=cmd_check)

@@ -5,7 +5,7 @@
 
 写之前记住三条：
 - **不要出现 `${`**（`String.raw` 模板会把它当插值）；反引号写成 `&#96;`。
-- 正文只有一个宽度（约 720px）：图、表、代码、图解全部和正文同宽，不做出血宽图。
+- 正文默认约 960px，桌面可从左右边缘对称拖动调宽，移动端自适应；图、表、代码、图解遵循版心。图与导图默认完整呈现，细节用共享阅读器全屏放大，不写固定 1200px/min-width 或默认横滚的文章补丁。
 - 用不上的块整块删，不留空壳；不给图片加「谁生成的」之类的说明文字。
 
 ---
@@ -23,6 +23,7 @@
 <section class="brief"><p class="brief-one">一句话结论。</p>
   <dl><div><dt>结论</dt><dd>…</dd></div><div><dt>边界</dt><dd>…</dd></div><div><dt>怎么跑</dt><dd>…</dd></div><div><dt>取舍</dt><dd>…</dd></div></dl></section>
 <div class="stats"><div class="stat"><b>31</b><span>说明</span></div>…（4 个）</div>
+<!-- 数字需要解释时，把 .stat 换成可点开的写法，外层加 tips：<div class="stats tips"><details class="stat"><summary><b>31</b><span>说明</span></summary><div class="stat-tip">怎么来的</div></details>… -->
 ```
 结论标签：`verdict`（观望）· `verdict use`（采用）· `verdict try`（试用）· `verdict no`（不采用）；悬停自动出解释。
 
@@ -63,7 +64,7 @@
 </figure>
 <figure class="fig row"><div class="plate"><img …></div><div class="plate"><img …></div><figcaption>…</figcaption></figure>   <!-- 两图并排 -->
 ```
-热点坐标相对图片本身（百分比）。图片自动限高、点击放大。
+热点坐标相对图片本身（百分比）。图片默认完整显示，点击由共享阅读器放大；不要在图注插入“左右滑动才能看全”等替代布局修复的说明。拆篇后热点若指向别篇章节，要同步改成可达的跨页链接。
 
 ## 分步图解（原理精讲的主力）
 
@@ -92,6 +93,8 @@ flowchart TB
 </pre></div><figcaption><b>图 3</b>…</figcaption></figure>
 ```
 Mermaid 规矩：样式只用 `classDef` + `:::`（属性只用 fill / stroke / stroke-width / color / stroke-dasharray），不用 `%%{init}%%`；中文标签加双引号；节点不放 emoji；flowchart 里不用 note（时序图里可以 `Note over`）；源码里不要出现 `<`。
+
+**剖面架构图**（系统组成、部署层级的首选）：见 `section-diagram.md`。
 
 **手写 SVG 架构图**（节点可悬停聚焦、点击跳段落）：
 ```html
@@ -168,6 +171,25 @@ repo/
   <div class="tab-panel" role="tabpanel">…</div><div class="tab-panel" role="tabpanel" hidden>…</div></div>
 ```
 
+## 演示卡片与条形对比图
+
+两者外面都包一层 `<div class="mv">`。
+
+**演示卡片**（给人试用的入口，2–6 个）。`wide` 横跨整行、左图右文，留给主推的；其余两张并排。截图用正在干活的画面。口令默认显示圆点，点一下才露出；这只防投屏时被看见，源码里仍是明文，只用于可随时更换的测试账号。
+```html
+<div class="mv-grid"><figure class="mv-card wide"><a class="shot" href="网址" target="_blank" rel="noopener"><img src="img/a.webp" alt="截图里在做什么" loading="lazy"><span class="open">打开 ↗</span></a>
+<figcaption class="cap"><div><b>名称</b><span class="tag new">一个特点</span></div><span>两三句：是什么、能试什么。</span><span class="entry">入口<a class="go" href="网址" target="_blank" rel="noopener">网址</a></span></figcaption></figure>…</div>
+<!-- 口令 -->
+<label class="pw"><input type="checkbox" aria-label="显示口令"><code class="mask">••••••••</code><code class="real">测试口令</code><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="x" d="M3 3l18 18"/></svg></label>
+```
+
+**条形对比图**（耗时、大小、数量；3–6 项，1–3 个系列）。填数据生成，不手算坐标；图前一句话先说结论，副标题写测法。
+```python
+from bar_chart import bars, row      # scripts/bar_chart.py
+html = row(bars("新建和唤醒（秒）", [("新建", 4.7), ("唤醒", 4.6)], sub="从发请求到能执行命令；3～6 次平均", unit="s"),
+           bars("文件操作耗时（秒）", [("写 5000 小文件", 1.11, 0.1), ("删除", 0.5, 0.09)], keys=["共享文件夹", "普通容器"], unit="s"))
+```
+
 ## 选型（领域地图）
 
 ```html
@@ -186,4 +208,12 @@ repo/
 
 ## 文末
 
-`<section class="sec" id="refs"><h2><span class="no">·</span>出处与勘误</h2>…</section>`。上一篇 / 下一篇由阅读器按库里的顺序自动加，不用写。
+`<section class="sec" id="refs"><h2><span class="no">·</span>出处与勘误</h2>…</section>`。合集的文章列表与翻篇交给阅读器按 topic/order 管理，不写 SERIES_NAV、第二条导航或本地 TOC monkey patch。
+
+## 合集与拆篇
+
+技术主题由 `library.json.topics` 声明，写作类型仍用 kinds。每篇 `doc.json` 写 `topic` 与整数 `order`，CLI 用 `new ... --topic <id>`（自动排末尾）。`site.json` 设 `collection:true` 与入口 `entry`；schema 见 SKILL.md「合集」。
+
+长篇六节可按 q1/q2（认识与边界）、q3/q4（机制与接入）、q5/q6（选型与验证）自然拆，不机械把六问套进每个小篇。原篇 ID 保留为第一篇；保留章节 ID、源码版本、证据、例子、图片与研究/评审记录。refs 可每篇复制；图片可相对引用第一篇资源。跨页用 `../<id>/index.html#<原章节ID>`，兼容离线与部署；原来的 `#q4` 若已不在本篇，要改到实际归属文章。
+
+迁移先保存 dry-run 路径/文件哈希清单，再复制与校验，不删除历史。UI 统一修 skill reader，正文只装内容。

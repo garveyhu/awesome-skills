@@ -3,9 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>学习库</title>
+<title>{{TITLE}}</title>
+<link rel="icon" type="image/svg+xml" sizes="any" href="{{BOOK_ICON}}">
+<style>
+/* 跨页切换不闪：引擎把正文、顶栏、目录树填好之前不显示新页面（同站跳转时浏览器保留旧画面），
+   再用原生跨页过渡，顶栏与目录树保持不动。脚本出错时 1.5 秒后照常显示。 */
+@view-transition { navigation: auto; }
+html:not(.reader-ready) body { visibility: hidden; }
+.topbar { view-transition-name: reader-topbar; }
+.tree { view-transition-name: reader-tree; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; } }
+</style>
+<script>setTimeout(() => document.documentElement.classList.add("reader-ready"), 1500)</script>
 <!-- 由 study-research 的 study.py build 生成，别手改：改版式改 skill 的 assets/，再 study.py upgrade -->
-<script>(()=>{const r=document.documentElement;try{r.dataset.theme=localStorage.getItem("reader-theme")||"light";if(localStorage.getItem("reader-tree")==="0")r.classList.add("tree-collapsed");if(localStorage.getItem("reader-toc")==="0")r.classList.add("toc-collapsed")}catch(e){r.dataset.theme="light"}})()</script>
+<script>(()=>{const r=document.documentElement;try{r.dataset.theme=localStorage.getItem("reader-theme")||"light";if(localStorage.getItem("reader-tree")==="0")r.classList.add("tree-collapsed");if(localStorage.getItem("reader-toc")==="0")r.classList.add("toc-collapsed");const w=Number(localStorage.getItem("reader-measure"));if(Number.isFinite(w)&&w>=640&&w<=1440)r.style.setProperty("--measure",w+"px");const tw=Number(localStorage.getItem("reader-toc-width"));if(Number.isFinite(tw)&&tw>=200&&tw<=440)r.style.setProperty("--toc-width",tw+"px")}catch(e){r.dataset.theme="light"}})()</script>
 <link rel="stylesheet" href="{{ROOT}}reader/vendor/fonts/fonts.css">
 <link rel="stylesheet" href="{{ROOT}}reader/reader.css">
 <link rel="stylesheet" href="{{ROOT}}reader/chrome.css">
@@ -14,8 +26,11 @@
 <body>
 <header class="topbar">
   <button class="icon-btn menu-btn" data-tree-toggle aria-label="打开目录"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
-  <a class="brand" href="{{ROOT}}index.html"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.4"/><path d="M12 12l5.2-5.2"/></svg></span><span id="brand-title">学习库</span></a>
-  <nav class="seg" id="seg"></nav>
+  <div class="brand">
+    <a class="brand-portal" href="{{ROOT}}index.html" aria-label="返回文档门户首页" title="返回文档门户首页"><img class="mark" src="{{BOOK_ICON}}" alt="" width="24" height="24"></a>
+    <a id="brand-title" href="{{ROOT}}index.html" title="返回文档首页">{{LIBTITLE}}</a>
+  </div>
+  <nav class="seg" id="seg" aria-label="主题导航"></nav>
   <div class="top-right">
     <button class="search" data-cmdk><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span>搜索小节、正文、文章</span><kbd>⌘K</kbd></button>
     <span class="sep"></span>

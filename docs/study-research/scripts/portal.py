@@ -21,11 +21,17 @@ doc.json（只有 title 必填）：
     "url": "/handbook/",                文档在别处托管时直接写地址（以 / 开头或 http(s)），首页链到这里，不检查入口文件
     "route": "/harnessrouter",           部署到服务器时的短路由（portal.py nginx 会生成配置）
     "verdict": "观望",                    可选的结论标签
-    "hidden": false                      true 则不在首页显示（目录树里仍可见）
+    "hidden": false,                     true 不在首页/阅读器目录/全文搜索显示
+    "topic": "a2a", "order": 1           合集主题与主题内篇序（kind 仍是写作类型）
+    "contents": [{"name": "分组名", "items": [{"title": "篇名", "href": "/site/page", "no": "01"}]}]
+                                         可选：本文档（站点）的分组目录，门户里可就地展开；href 写绝对网址
   }
 
 库根目录的 site.json（可选）：{"title": "学习库", "description": "……", "id": "me", "owner": "名字"}
-  id / owner 用于登记到门户；不写时 id 取目录名
+  id / owner 用于登记到门户；不写时 id 取目录名。
+  collection:true + entry:"docs/<id>/index.html"：门户只登记一个合集入口，scan/build 返回全部文章。
+    合集入口卡自动带 contents：按 topic 分组（组名与顺序取 site.json 或 library.json 的 topics，组内按 order），
+    门户里展开就是合集的全部文章；updated 取合集内最新一篇的 updated/date，门户按它排序。
 
 门户的 libraries.json：
   {"site": {"title": "文档门户", "description": "……",
@@ -70,7 +76,7 @@ def scan(root: Path) -> list[dict]:
             print(f"✗ {rel}/doc.json 解析失败：{e}", file=sys.stderr); continue
         entry = meta.get("entry") or "index.html"
         rp = rel.as_posix()
-        d = {k: meta[k] for k in ("title", "summary", "kind", "tags", "author", "date", "updated", "verdict", "route", "hidden", "status") if k in meta}
+        d = {k: meta[k] for k in ("title", "summary", "kind", "tags", "author", "date", "updated", "verdict", "route", "hidden", "status", "topic", "section", "order", "standalone", "contents") if k in meta}
         d.update(id=rel.name if len(rel.parts) and rel.parts[0] == "docs" else rp, path=rp, href=meta.get("url") or f"{rp}/{entry}", entry=entry)
         if meta.get("url"):
             d["external"] = True
@@ -95,11 +101,17 @@ def thumbs(root: Path, docs: list[dict]):
         src = root / d["cover"]
         name = re.sub(r"[^\w.-]+", "_", d["path"]) + ".jpg"
         dst = out / name
-        if Image is None:
+        if Image is None or src.suffix.lower() == ".svg":
             d["thumb"] = d["cover"]; continue
-        if not dst.exists() or dst.stat().st_mtime < src.stat().st_mtime:
-            im = Image.open(src).convert("RGB"); im.thumbnail((640, 640)); im.save(dst, "JPEG", quality=82, optimize=True)
-        d["thumb"] = f"portal/thumbs/{name}"
+        try:
+            if not dst.exists() or dst.stat().st_mtime < src.stat().st_mtime:
+                with Image.open(src) as source:
+                    im = source.convert("RGB")
+                    im.thumbnail((640, 640)); im.save(dst, "JPEG", quality=82, optimize=True)
+            d["thumb"] = f"portal/thumbs/{name}"
+        except (OSError, ValueError):
+            # Unsupported image formats must not prevent the library from building.
+            d["thumb"] = d["cover"]
 
 
 def site_of(root: Path) -> dict:
@@ -107,30 +119,81 @@ def site_of(root: Path) -> dict:
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"title": root.name}
 
 
+def landing_of(site: dict, docs: list[dict]) -> dict | None:
+    """A collection must point to a visible scanned article, never a hidden draft."""
+    if not site.get("collection"):
+        return None
+    entry = site.get("entry")
+    landing = next((d for d in docs if d["href"] == entry and not d.get("hidden")), None)
+    if not landing:
+        raise ValueError("collection 的 site.entry 必须指向可见文章的入口文件")
+    return landing
+
+
+def topics_of(root: Path, site: dict) -> list[dict]:
+    """合集的主题清单：site.json 的 topics 优先，其次 study-research 库的 library.json。"""
+    if site.get("topics"):
+        return site["topics"]
+    f = root / "library.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")).get("topics", []) if f.exists() else []
+    except Exception:
+        return []
+
+
+def contents_of(root: Path, site: dict, docs: list[dict]) -> list[dict]:
+    """合集入口卡的分组目录：可见文章按 topic 分组；href 保持库内相对路径，由门户按库网址补全。"""
+    names = {t["id"]: t.get("title") or t["id"] for t in topics_of(root, site) if t.get("id")}
+    order = list(names)
+    groups: dict[str, list[dict]] = {}
+    for d in docs:
+        groups.setdefault(d.get("topic") or "", []).append(d)
+    keys = sorted(groups, key=lambda k: (order.index(k) if k in order else len(order), k))
+    out = []
+    for k in keys:
+        items = sorted(groups[k], key=lambda d: (d.get("order") if isinstance(d.get("order"), (int, float)) else 1e9, d.get("date") or "", d["title"]))
+        out.append({"name": names.get(k) or k or "其他", "items": [{"title": d["title"], "href": d["href"]} for d in items]})
+    return out
+
+
 def build(root: Path, standalone: bool = False) -> list[dict]:
-    """扫描一个库 → portal/registry.json + registry.js + 缩略图。standalone 时库根再写一个单库首页。"""
+    """生成门户卡（合集仅入口卡），始终返回完整 scan 结果供 reader/search；standalone 可写首页。"""
     root = root.resolve()
     docs = scan(root)
     pd = root / "portal"; pd.mkdir(exist_ok=True)
     shown = [d for d in docs if not d.get("hidden")]   # 隐藏的（草稿、样张）不进登记表：对外连标题都不露
-    thumbs(root, shown)
     site = site_of(root)
-    reg = {"site": site, "generated": datetime.now().isoformat(timespec="seconds"), "docs": shown}
+    landing = landing_of(site, docs)
+    cards = shown
+    if landing is not None:
+        # Only the portal collapses the collection; return all docs for the reader/search.
+        card = {**landing, "title": site.get("title") or landing["title"],
+                "summary": site.get("description", landing.get("summary", "")),
+                "href": site["entry"], "collection": True,
+                "contents": contents_of(root, site, shown)}
+        # 合集的更新日期取其中最新的一篇，门户按它排序
+        latest = max((d.get("updated") or d.get("date") or "" for d in shown), default="")
+        if latest:
+            card["updated"] = latest
+        card.pop("route", None)  # site.entry, not the landing article's legacy short route, owns this link.
+        cards = [card]
+    thumbs(root, cards)
+    reg = {"site": site, "generated": datetime.now().isoformat(timespec="seconds"), "docs": cards}
     (pd / "registry.json").write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
     (pd / "registry.js").write_text("/* 由 portal.py build 生成，别手改 */\nwindow.PORTAL = " + json.dumps(reg, ensure_ascii=False) + ";\n", encoding="utf-8")
     if standalone:
         write_page(root, "portal/", {"site": {}, "libraries": [{"id": site.get("id") or root.name, "base": ""}]})
-        print(f"✓ 库：{len(shown)} 篇已登记（另有 {len(docs) - len(shown)} 篇隐藏）→ {root / 'index.html'}")
+        print(f"✓ 库：{len(shown)} 篇可见、{len(cards)} 张门户卡（另有 {len(docs) - len(shown)} 篇隐藏）→ {root / 'index.html'}")
     else:
         drop_page(root, "portal/")
-        print(f"✓ 库：{len(shown)} 篇已登记（另有 {len(docs) - len(shown)} 篇隐藏）→ {pd / 'registry.js'}")
+        print(f"✓ 库：{len(shown)} 篇可见、{len(cards)} 张门户卡（另有 {len(docs) - len(shown)} 篇隐藏）→ {pd / 'registry.js'}")
     return docs
 
 
 def write_page(root: Path, asset_dir: str, hub: dict):
-    """写门户首页：index.html + <asset_dir>/portal.css、portal.js、fonts、libraries.js"""
+    """写门户首页：index.html + <asset_dir>/portal.css、portal.js、favicon.svg、fonts、libraries.js"""
     ad = root / asset_dir; ad.mkdir(parents=True, exist_ok=True)
-    for f in ("portal.css", "portal.js"):
+    for f in ("portal.css", "portal.js", "favicon.svg"):
         shutil.copy(ASSETS / f, ad / f)
     shutil.copytree(ASSETS / "fonts", ad / "fonts", dirs_exist_ok=True)
     (ad / "libraries.js").write_text("/* 由 portal.py 生成，别手改：改库清单改 libraries.json，再 portal.py hub build */\nwindow.HUB = "
@@ -146,7 +209,7 @@ def drop_page(root: Path, asset_dir: str):
     if "portal.py" in head and "生成" in head and "别手改" in head:
         idx.unlink()
     ad = root / asset_dir
-    for f in ("portal.css", "portal.js", "libraries.js"):
+    for f in ("portal.css", "portal.js", "favicon.svg", "libraries.js"):
         (ad / f).unlink(missing_ok=True)
     shutil.rmtree(ad / "fonts", ignore_errors=True)
 
