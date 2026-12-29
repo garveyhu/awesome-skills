@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""把任务派给本机已打开的 Pi 窗口并取回答复（经 pi-intercom）。只用标准库。
+
+pi-delegate list
+pi-delegate ask  <窗口> [任务] [-f 文件] [--timeout 分钟]   派活并等答复
+pi-delegate send <窗口> [消息] [-f 文件] [--no-wake]        只通知，不等
+
+任务省略或写 - 时从标准输入读。退出码：0 成功，1 失败，2 等答复超时。
+
+环境变量（都可省略，默认自动查找）：
+  PI_CODING_AGENT_DIR   Pi 的 agent 目录
+  PI_INTERCOM_DIR       pi-intercom 包目录
+  PI_INTERCOM_SCOPE_ID  intercom 分组
+  PI_NODE               node 程序
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPLY_NOTE = (
+    "\n\n---\n本消息由 {name} 派发。做完（或做不下去）时，用 intercom 的 reply 回复这条消息，"
+    "第一行用一句话写结论，然后写明：结果、改了哪些文件、怎么验证的、遗留问题。需要授权或有疑问也用 reply 说明，不要自行扩大范围。"
+)
+MAX_MINUTES = 24 * 60
+MAX_BYTES = 100_000  # 文本经命令行参数传给 cli，单个参数约 128 KB 封顶
+
+
+def fail(message, code=1):
+    print(f"pi-delegate：{message}", file=sys.stderr)
+    sys.exit(code)
+
+
+def agent_dirs():
+    """候选 agent 目录。先找当前目录和脚本所在的工作区，最后才是 HOME。"""
+    if os.environ.get("PI_CODING_AGENT_DIR"):
+        yield Path(os.environ["PI_CODING_AGENT_DIR"]).expanduser()
+        return
+    for start in (Path.cwd().resolve(), Path(__file__).resolve().parent):
+        for base in (start, *start.parents):
+            if base == Path.home():
+                break
+            yield base / ".pi/agent"
+    yield Path.home() / ".pi/agent"
+
+
+def package_dir(agent):
+    if os.environ.get("PI_INTERCOM_DIR"):
+        found = Path(os.environ["PI_INTERCOM_DIR"]).expanduser()
+        return found if (found / "cli.mjs").is_file() else None
+    for modules in (agent / "npm/node_modules", agent.parent / "runtime/node_modules", agent.parent / "node_modules"):
+        if (modules / "pi-intercom/cli.mjs").is_file():
+            return modules / "pi-intercom"
+    return None
+
+
+def locate():
+    for agent in agent_dirs():
+        if agent.is_dir():
+            package = package_dir(agent)
+            if package:
+                return agent, package
+    fail("没找到 pi-intercom。先在 Pi 里安装：pi install npm:pi-intercom；"
+         "装在别处时设置 PI_CODING_AGENT_DIR 和 PI_INTERCOM_DIR。")
+
+
+def node(agent):
+    bundled = agent.parent.parent / "node/bin/node"
+    found = os.environ.get("PI_NODE") or (str(bundled) if bundled.is_file() else shutil.which("node"))
+    return found or fail("没找到 node，可用 PI_NODE 指定。")
+
+
+def environment(agent, package):
+    env = {**os.environ, "PI_CODING_AGENT_DIR": str(agent)}
+    if not env.get("PI_INTERCOM_SCOPE_ID"):
+        # 有的安装给插件打了补丁，固定了默认分组；分组不同会看不到窗口
+        index = package / "index.ts"
+        text = index.read_text(encoding="utf-8") if index.is_file() else ""
+        match = re.search(r'PI_INTERCOM_SCOPE_ID\s*\|\|=\s*"([^"]+)"', text)
+        if match:
+            env["PI_INTERCOM_SCOPE_ID"] = match.group(1)
+    return env
+
+
+def call(args, timeout=30):
+    agent, package = locate()
+    try:
+        done = subprocess.run([node(agent), str(package / "cli.mjs"), *args, "--json"],
+                              env=environment(agent, package), capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        fail("intercom 没有响应。")
+    try:
+        return done.returncode, json.loads(done.stdout)
+    except ValueError:
+        fail((done.stderr or done.stdout).strip() or f"intercom 退出码 {done.returncode}")
+
+
+def windows():
+    code, data = call(["list"])
+    if code or not data.get("ok"):
+        fail(data.get("error", "列不出窗口"))
+    return [s for s in data["sessions"] if s["model"] != "pi-intercom-cli"]
+
+
+def resolve(target):
+    """名字或 ID 前缀必须只对应一个窗口，返回完整 ID。"""
+    found = windows()
+    hits = [s for s in found if target in (s["name"], s["id"])]
+    if not hits and len(target) >= 6:
+        hits = [s for s in found if s["id"].startswith(target)]
+    if len(hits) == 1:
+        return hits[0]
+    names = "、".join(f'{s["name"]}（{s["id"]}）' for s in (hits or found)) or "无"
+    fail(f"有 {len(hits)} 个窗口叫 {target}，请改用 ID：{names}" if hits else f"没有窗口 {target}。在线：{names}")
+
+
+def read_text(opts):
+    if opts.file:
+        try:
+            text = Path(opts.file).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            fail(f"读不了 {opts.file}：{error}")
+    elif opts.text is not None and opts.text != "-":
+        text = opts.text
+    elif sys.stdin.isatty():
+        fail("没有任务内容。")
+    else:
+        text = sys.stdin.read()
+    return text.strip() or fail("任务内容是空的。")
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):  # 默认退出码 2 会和“等答复超时”混淆
+        self.print_usage(sys.stderr)
+        fail(f"参数不对：{message}（选项写在任务内容后面）")
+
+
+def main():
+    parser = Parser(prog="pi-delegate", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("list").add_argument("--json", action="store_true")
+    for name in ("ask", "send"):
+        p = sub.add_parser(name)
+        p.add_argument("to")
+        p.add_argument("text", nargs="?")
+        p.add_argument("-f", "--file")
+        p.add_argument("--from", dest="name", default="claude", help="在 Pi 里显示的发件人")
+        if name == "ask":
+            p.add_argument("--timeout", type=float, default=60, help="最多等几分钟，默认 60")
+        else:
+            p.add_argument("--no-wake", action="store_true", help="不唤醒空闲窗口")
+    opts = parser.parse_args()
+
+    if opts.command == "list":
+        found = windows()
+        if opts.json:
+            print(json.dumps(found, ensure_ascii=False, indent=2))
+        else:
+            for s in found:
+                print("\t".join((s["name"], s["id"], s["status"], s["model"], s["cwd"])))
+            if not found:
+                print("没有在线的 Pi 窗口。")
+        return 0
+
+    text = read_text(opts)
+    if opts.command == "ask":
+        if not 0 < opts.timeout <= MAX_MINUTES:
+            fail(f"--timeout 要大于 0，最多 {MAX_MINUTES} 分钟。")
+        text += REPLY_NOTE.format(name=opts.name)
+    if len(text.encode()) > MAX_BYTES:
+        fail("内容太长。请写成文件，把路径告诉对方。")
+    target = resolve(opts.to)
+    args = [opts.command, "--to", target["id"], "--text", text, "--name", opts.name]
+    if opts.command == "send":
+        code, data = call(args + (["--no-wake"] if opts.no_wake else []))
+        if data.get("ok"):
+            print(f'已送达 {target["name"]}（送达不等于完成）')
+            return 0
+        fail(data.get("error", "发送失败"))
+
+    print(f'正在派给 {target["name"]}（{target["model"]}，{target["cwd"]}），等答复', file=sys.stderr, flush=True)
+    code, data = call(args + ["--timeout-ms", str(max(1, int(opts.timeout * 60_000)))], timeout=opts.timeout * 60 + 30)
+    if data.get("ok"):
+        print(data["text"])
+        return 0
+    if data.get("reason") == "timeout":
+        fail(f'等了 {opts.timeout:g} 分钟没有答复。任务可能还在执行，不要重派；先问进度或看它的窗口。', 2)
+    fail(data.get("error", "派发失败"))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

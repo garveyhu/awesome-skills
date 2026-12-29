@@ -1,0 +1,15 @@
+{
+  "name": "pi-delegate-view",
+  "version": "0.2.0",
+  "description": "把派给 Pi 的任务和答复显示成一行",
+  "author": { "name": "Links" },
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "iconFont": {
+      "type": "boolean",
+      "title": "使用图标字体",
+      "description": "终端装了 tabby-icons.css 里的图标后打开；没装时关着，用普通符号",
+      "default": false
+    }
+  }
+}
